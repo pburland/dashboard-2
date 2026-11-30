@@ -304,7 +304,7 @@ class WeekPlan:
 def _a_race(conn, d: date) -> dict | None:
     """The race the block builds toward: the next A or B race (a B race gets
     its own taper), else the highest-priority one ahead."""
-    rows = [r for r in db.races(conn) if r["race_date"] >= d]
+    rows = [r for r in db.races(conn) if r["race_date"] >= d and r["status"] != "candidate"]
     ab = [r for r in rows if r["priority"] <= 2]
     if ab:
         return min(ab, key=lambda r: r["race_date"])

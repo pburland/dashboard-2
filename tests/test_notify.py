@@ -36,13 +36,13 @@ D = date(2026, 11, 30)
 
 @needs_db
 def test_quiet_hours_and_daily_limit_fold_extras(conn):
-    for i in range(6):
-        notify.queue(conn, "safety", f"Alert {i}", "x", dedupe=f"a{i}")
+    for i in range(6):                     # queued the evening before, so the test doesn't depend on the real clock
+        notify.queue(conn, "safety", f"Alert {i}", "x", dedupe=f"a{i}", not_before=at(D - timedelta(days=1), 21))
     conn.commit()
     assert notify.dispatch(conn, at(D, 22)) == []                  # quiet hours: waits
     out = notify.dispatch(conn, at(D, 7))
     assert len(out) == 4 and out[-1]["title"] == "3 training updates"     # 3 singles + 1 folded
-    notify.queue(conn, "safety", "Late", "x", dedupe="late")
+    notify.queue(conn, "safety", "Late", "x", dedupe="late", not_before=at(D, 11))
     conn.commit()
     assert notify.dispatch(conn, at(D, 12)) == []                  # 4 already sent today
     assert notify.dispatch(conn, at(D + timedelta(days=1), 6))[0]["title"] == "Late"

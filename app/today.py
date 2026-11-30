@@ -91,7 +91,7 @@ def build(conn, today: date, next_days: int = 4, checkin_id: int | None = None) 
     races = conn.execute(
         "select name, race_date, distance, priority, goal_time::text as goal_time, "
         "stretch_time::text as stretch_time, status, decision_date from races "
-        "where race_date >= %s and status not in ('dropped', 'deferred') order by priority", (today,)).fetchall()
+        "where race_date >= %s and status not in ('dropped', 'deferred', 'superseded') order by priority", (today,)).fetchall()
     last = conn.execute("select kind, finished_at, ok from sync_runs where finished_at is not null "
                         "order by finished_at desc limit 1").fetchone()
     rec = conn.execute("select * from recovery where day <= %s order by day desc limit 1", (today,)).fetchone()
@@ -286,7 +286,7 @@ def season(conn, today: date) -> dict:
     phases = conn.execute("select name, kind, start_date, end_date from phases where end_date >= %s "
                           "order by start_date", (today - timedelta(days=14),)).fetchall()
     races = conn.execute("select name, race_date, distance, priority, status from races "
-                         "where status not in ('dropped', 'deferred') and race_date >= %s order by race_date",
+                         "where status not in ('dropped', 'deferred', 'superseded') and race_date >= %s order by race_date",
                          (today,)).fetchall()
     events = conn.execute("select event_date, sport, kind, title from plan_events where event_date >= %s "
                           "order by event_date", (today,)).fetchall()

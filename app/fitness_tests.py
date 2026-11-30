@@ -147,7 +147,7 @@ def _retest(conn, kind: str, when: date, why: str) -> None:
                        "order by event_date desc limit 1", (sport,)).fetchone()
     if not src:
         return
-    near_race = conn.execute("select 1 from races where status not in ('dropped', 'deferred') "
+    near_race = conn.execute("select 1 from races where status not in ('dropped', 'deferred', 'superseded', 'candidate') "
                              "and race_date between %s and %s", (when, when + timedelta(days=7))).fetchone()
     if near_race:
         return

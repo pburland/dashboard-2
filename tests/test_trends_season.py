@@ -38,6 +38,7 @@ def test_season_page(conn_now):  # noqa: F811
     tests = {e["sport"]: e["event_date"] for e in s["events"] if e["kind"] == "test"}
     assert tests == {"bike": date(2026, 12, 16), "swim": date(2026, 12, 18), "run": date(2026, 12, 19)}
     assert s["return"] == {"start": date(2026, 11, 23), "end": date(2026, 12, 14)}
-    assert any(r["name"].startswith("IRONMAN Lake Placid") for r in s["races"])
+    assert any(r["name"] == "IRONMAN Chattanooga" for r in s["races"])
+    assert not any(r["name"] == "IRONMAN Lake Placid" for r in s["races"])          # archived
     assert {l["lift"] for l in s["lift_checkpoints"]} == {"Bench", "Squat"}
     assert s["deficit_blocks"][0]["from"] == "2026-11-30"
