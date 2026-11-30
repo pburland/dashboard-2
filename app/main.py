@@ -491,6 +491,65 @@ def api_approve(week_start: str = Body(..., embed=True), lift_swaps: bool = Body
         return approval.approve(conn, ws, clock.today(), accept_swaps=lift_swaps)
 
 
+def require_phone(x_phone_key: str | None = Header(default=None)) -> None:
+    """The phone key (widget + Apple Health weight) and nothing else."""
+    from app import phone
+    token = load_settings().admin_token
+    if not token:
+        raise HTTPException(503, "ADMIN_TOKEN is not configured")
+    if not x_phone_key or not hmac.compare_digest(x_phone_key, phone.key(token)):
+        raise HTTPException(401, "phone key required")
+
+
+@app.get("/api/phone/setup", dependencies=[Depends(require_admin)])
+def api_phone_setup(request: Request) -> dict:
+    """The phone key and addresses, for the one-time widget and Shortcut setup."""
+    from app import phone
+    s = load_settings()
+    base = s.public_base_url or str(request.base_url).rstrip("/")
+    return {"key": phone.key(s.admin_token), "header": "X-Phone-Key", "base": base,
+            "widget_script": f"{base}/phone/widget.js", "weight_url": f"{base}/phone/weight"}
+
+
+@app.get("/phone/widget", dependencies=[Depends(require_phone)])
+def phone_widget() -> dict:
+    from app import db, phone, today as today_view
+    with db.connect() as conn:
+        return phone.widget(today_view.build(conn, clock.today()))
+
+
+@app.post("/phone/weight", dependencies=[Depends(require_phone)])
+def phone_weight(weight_lb: float | None = Body(default=None, embed=True),
+                 weight_kg: float | None = Body(default=None, embed=True),
+                 day: str | None = Body(default=None, embed=True),
+                 bf_pct: float | None = Body(default=None, embed=True)) -> dict:
+    """A weigh-in from Apple Health (iOS Shortcut): weight_lb or weight_kg; ``day``: YYYY-MM-DD,
+    default today; bf_pct optional (a smart scale's body fat)."""
+    from datetime import date as _date
+    from app import db, phone
+    try:
+        if weight_lb is None and weight_kg is None:
+            raise ValueError("send weight_lb or weight_kg")
+        weight_lb = weight_lb if weight_lb is not None else weight_kg * 2.20462
+        if bf_pct is not None and bf_pct <= 1:
+            bf_pct *= 100                                   # Health hands body fat over as a fraction
+        d = _date.fromisoformat(day[:10]) if day else clock.today()
+        with db.connect() as conn:
+            return phone.save_weight(conn, weight_lb, d, clock.today(), bf_pct)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/phone/widget.js", include_in_schema=False)
+def phone_widget_js(request: Request) -> Response:
+    """The Scriptable widget script, with this server's address filled in. No secrets:
+    the key is pasted into the phone's Keychain on first run."""
+    s = load_settings()
+    base = s.public_base_url or str(request.base_url).rstrip("/")
+    js = (Path(__file__).parent / "web" / "phone-widget.js").read_text().replace("__BASE__", base)
+    return Response(js, media_type="text/javascript")
+
+
 @app.get("/api/race", dependencies=[Depends(require_admin)])
 def api_race() -> dict:
     """Chattanooga: pacing model, race nutrition, wetsuit rules, rollers readiness, heat strain."""

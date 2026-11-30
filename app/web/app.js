@@ -901,6 +901,43 @@ $('calbtn').onclick = async () => {
   }
 };
 
+// ── phone: Home Screen widget (Scriptable) + weight from Apple Health (Shortcut) ──
+$('phonebtn').onclick = async () => {
+  const show = html => { $('connresult').innerHTML = `<section class="card"><div class="label">Phone</div>${html}</section>`; };
+  show('<div class="muted">Loading…</div>');
+  try {
+    const {data} = await api('/api/phone/setup');
+    show(`<p>One <b>phone key</b> does two things: the Home Screen widget and sending your weight from Apple Health.
+      It can't read or change anything else. Keep it to yourself.</p>
+      <input id="phonekey" readonly value="${esc(data.key)}" style="width:100%;font-size:13px;padding:8px">
+      <button class="primary-btn" id="phonecopy" style="margin-top:8px">Copy phone key</button>
+      <p style="margin-top:14px"><b>Widget</b> (free app: Scriptable)</p>
+      <ol class="steps"><li>Install <b>Scriptable</b> from the App Store.</li>
+        <li>Open <a href="${esc(data.widget_script)}" target="_blank">the widget script</a>, select all, copy.</li>
+        <li>In Scriptable: <b>+</b>, paste, name it <b>Training</b>, then tap ▶︎ once. Paste your phone key when it asks
+          (it's kept in the iPhone Keychain).</li>
+        <li>Home Screen: hold → <b>+</b> → Scriptable → medium size → Add. Hold the widget → Edit Widget →
+          Script: <b>Training</b>. Tapping it opens this app.</li></ol>
+      <p style="margin-top:14px"><b>Weight from Apple Health</b> (Shortcuts app; your scale writes to Health)</p>
+      <ol class="steps"><li>Shortcuts → Automation → <b>+</b> → <b>Time of Day</b>: 9:00 AM, Daily → <b>Run Immediately</b> → Next → New Blank Automation.</li>
+        <li>Add <b>Find Health Samples</b>: Type is <b>Weight</b>, Sort by <b>Start Date</b>, <b>Latest First</b>, Limit <b>1</b>.</li>
+        <li>Add <b>Get Details of Health Sample</b> → <b>Value</b>. Add another → <b>Start Date</b>, then <b>Format Date</b> → Custom: <code>yyyy-MM-dd</code>.</li>
+        <li>Add <b>Get Contents of URL</b>: <code>${esc(data.weight_url)}</code>. Method <b>POST</b>.
+          Headers: <code>X-Phone-Key</code> = your phone key. Request Body <b>JSON</b>:
+          <code>weight_lb</code> (Number) = Value, <code>day</code> (Text) = Formatted Date.
+          (If Health shows kilograms, name the field <code>weight_kg</code> instead.)</li>
+        <li>Tap ▶︎ to test: the reply says <code>"saved": true</code>, and the weight shows on Today and Trends.</li></ol>
+      <p class="muted">A DEXA or hand-entered weight for the same day is never overwritten.</p>`);
+    $('phonecopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(data.key); $('phonecopy').textContent = 'Copied'; }
+      catch { $('phonekey').select(); document.execCommand('copy'); $('phonecopy').textContent = 'Copied'; }
+    };
+  } catch (e) {
+    if (e.auth) return showSignin('Signed out on this device. Paste your token again.');
+    show(`<div class="muted">${esc(e.why || e.message)}</div>`);
+  }
+};
+
 // ── weekly approval: Garmin + Training calendar ──────────────────────────
 async function loadApproval() {
   try {
