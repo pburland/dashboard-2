@@ -90,7 +90,9 @@ def build(s: dict) -> dict:
     cls = {"run": RunningWorkout, "bike": CyclingWorkout, "swim": SwimmingWorkout}[sport]
     proto = cls(workoutName="x", estimatedDurationInSecs=total, workoutSegments=[])
     day = s["plan_date"]
-    detail = (s.get("structure") or {}).get("brief") or ""
+    st = s.get("structure") or {}
+    detail = " ".join([st.get("brief") or ""] + list(st.get("steps") or []) +
+                      ([f"Fuel: {st['fuel']}"] if st.get("fuel") else []))
     notes = s.get("notes") or ""
     w = cls(workoutName=f"{PREFIX} {day:%a %b %-d} - {s['title']}"[:250], estimatedDurationInSecs=total,
             workoutSegments=[WorkoutSegment(segmentOrder=1, sportType=proto.sportType, workoutSteps=steps)],

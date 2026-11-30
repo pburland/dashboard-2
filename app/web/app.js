@@ -139,6 +139,7 @@ function sessionCard(s) {
       ${st.walk_if_hr_over ? `<div><b>${esc(st.walk_if_hr_over)}</b><span>walk if HR over</span></div>` : ''}</div>`;
   const lines = [];
   if (st.run_walk) lines.push(`<b>${esc(st.run_walk)}</b> the whole way`);
+  (st.steps || []).forEach(x => lines.push(esc(x)));
   if (st.fuel) lines.push(`Fuel: ${esc(st.fuel)}`);
   if (st.walk_breaks) lines.push('Walk breaks are fine');
   if (lines.length) body += `<ol class="steps">${lines.map(l => `<li>${l}</li>`).join('')}</ol>`;

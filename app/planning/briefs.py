@@ -15,6 +15,10 @@ PURPOSE = {
     ("bike", "easy"): "Aerobic bike base. The 70.3 is mostly won on the bike.",
     ("bike", "long"): "Long aerobic ride: bike endurance and fueling practice.",
     ("bike", "threshold"): "Bike threshold intervals: raises the power you can hold.",
+    ("bike", "rollers"): "Chattanooga's bike is rolling: this teaches you to crest climbs near threshold and "
+                         "recover on the move.",
+    ("run", "hills"): "Barton Avenue prep: strength on a steep climb, twice on race day, late in the marathon.",
+    ("swim", "open_water"): "River swim prep: sighting, open-water starts and race-kit practice.",
     ("run", "test"): "Fitness test: sets your heart-rate zones from your own data.",
     ("swim", "test"): "Fitness test: sets your swim threshold pace.",
     ("bike", "test"): "Fitness test: sets your bike training zones.",

@@ -60,7 +60,8 @@ MIN_WEEK_MI = 6.0
 # Sessions a week when the phase template names fewer (a template naming more wins).
 STRENGTH_PER_WEEK = {"prep": 3, "base": 3, "build": 2, "peak": 1, "race": 0, "transition": 1, "return": 3}
 KEY_KINDS = {("run", "long"), ("run", "tempo"), ("run", "race_pace"), ("bike", "long"),
-             ("bike", "threshold"), ("swim", "css"), ("run", "test"), ("bike", "test"), ("swim", "test")}
+             ("bike", "threshold"), ("swim", "css"), ("run", "test"), ("bike", "test"), ("swim", "test"),
+             ("bike", "rollers"), ("run", "hills")}          # Chattanooga library (app/planning/library.py)
 RELAX_ATTEMPTS = 3
 
 
@@ -430,9 +431,12 @@ def plan_week(conn, ws: date, *, basis_mi: float, factor: float = 1.0, hist: His
     weeks_to_race = ((a_race["race_date"] - timedelta(days=a_race["race_date"].weekday()) - ws).days // 7
                      if a_race else None)
     peak = PEAK_LONG_MI.get(a_race["distance"], 12.0) if a_race else 12.0
+    from app.planning import library
+    library.pre_size(conn, drafts, ws, ph_mid, recovery, week_idx)
     _size_runs(drafts, target, kind, hist, gate_for, recovery, week_idx, weeks_to_race, peak, week_target)
     _size_other(drafts, kind, gate_for, weeks_in, recovery, bounds,
                 distance=a_race["distance"] if a_race else None, week_idx=week_idx)
+    library.post_size(conn, drafts, ws, ph_mid, recovery, week_idx, stops)
 
     _apply_events(conn, drafts, ws, today, gate_for)
 
@@ -549,7 +553,8 @@ def _size_runs(drafts: list[Draft], target: float, kind: str, hist: History, gat
     longest = max((x.distance_mi for x in longs), default=None)
     for x in rest:
         share = left / len(rest) if rest else 0
-        lo, hi = {"shakeout": (1.5, 3.0), "race_pace": (2.0, 5.0), "tempo": (3.0, 7.0)}.get(x.kind, (2.0, 8.0))
+        lo, hi = {"shakeout": (1.5, 3.0), "race_pace": (2.0, 5.0), "tempo": (3.0, 7.0),
+                  "hills": (3.0, 6.0)}.get(x.kind, (2.0, 8.0))
         if longest:
             hi = min(hi, longest * 0.75)        # no other run rivals the long run
         x.distance_mi = _round_half(min(hi, max(lo, share)))
@@ -816,6 +821,8 @@ TITLES = {
     ("run", "brick"): "Brick: run off the bike", ("run", "shakeout"): "Shakeout run",
     ("swim", "easy"): "Easy swim", ("swim", "css"): "Swim CSS set",
     ("bike", "easy"): "Easy ride (Z2)", ("bike", "long"): "Long ride", ("bike", "threshold"): "Bike threshold",
+    ("bike", "rollers"): "Rollers ride", ("run", "hills"): "Hill repeats (Barton Avenue)",
+    ("swim", "open_water"): "Open-water swim (sighting)",
 }
 
 
@@ -826,6 +833,7 @@ def _finish(x: Draft, returning: bool, prov: bool, place) -> None:
         title = TITLES.get((x.sport, x.kind), x.title or x.sport.title())
         if x.label == "brick":
             title = "Brick: bike"
+        title = x.structure.get("library_title") or title
         if returning and x.sport == "run":
             title = title.replace("Easy run", "Easy run/walk").replace("Long run", "Long run/walk")
         x.title = title

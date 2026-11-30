@@ -584,5 +584,6 @@ def _health_extras(conn, today):
         "downhill_load_this_week": {k: sl[k] for k in ("miles", "descent_m", "cap_m", "avg_miles", "avg_descent_m")}
                                    | {"warnings": [f.message for f in sl["flags"]]},
         "reminders_due_60d": view.reminders(conn, today, days=60),
+        "heat_exposure": __import__("app.analysis.heat_exposure", fromlist=["status"]).status(conn, today),
         "cotopaxi": season.cotopaxi(conn),
     }

@@ -168,7 +168,7 @@ def build(conn, ws: date, *, replan: bool = True, today: date | None = None) -> 
     zones.refresh(conn)
     zone_lines = "**Zones**: " + " ".join(zones.summary() + fitness_tests.due_notes(conn, today or ws))
     text = "\n\n".join(x for x in (text, checkpoints.markdown(cp), bodycomp.markdown(weigh), bench,
-                                    zone_lines, weights.markdown()) if x)
+                                    zone_lines, _chattanooga_lines(conn, ws), weights.markdown()) if x)
     summary["weight_check"] = weigh
     summary["decision"] = decision
     summary["next_week"] = next_week
@@ -186,3 +186,24 @@ def build(conn, ws: date, *, replan: bool = True, today: date | None = None) -> 
 def list_reports(conn, limit: int = 52) -> list[dict]:
     return conn.execute("select week_start, narrative, summary, model, generated_at from weekly_summaries "
                         "order by week_start desc limit %s", (limit,)).fetchall()
+
+
+def _chattanooga_lines(conn, ws: date) -> str:
+    """Computed lines for the Chattanooga build: downhill load, long-ride climbing, summer heat."""
+    from app.analysis import heat_exposure, shin_load
+    from app.planning import library
+    end = ws + timedelta(days=6)
+    lines = [shin_load.markdown(shin_load.check(conn, end))]
+    rides = conn.execute(
+        """select title, elevation_gain_m, coalesce(moving_s, duration_s) as s from activities
+           where sport = 'bike' and local_date between %s and %s and coalesce(moving_s, duration_s) >= 5400
+             and elevation_gain_m is not null""", (ws, end)).fetchall()
+    lo, hi = library.CLIMB_M_PER_H
+    for r in rides:
+        rate = r["elevation_gain_m"] / (r["s"] / 3600)
+        lines.append(f"**Climbing**: {r['title'] or 'long ride'}: {rate:.0f} m per hour (Chattanooga: {lo}-{hi}).")
+    if 6 <= end.month <= 9:
+        h = heat_exposure.status(conn, end)
+        lines.append(f"**Heat**: {h['hot_sessions_14d']} hot sessions (80°F+) in the last 2 weeks"
+                     + (": acclimated." if h["acclimated"] else "."))
+    return "\n\n".join(lines)

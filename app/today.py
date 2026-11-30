@@ -147,7 +147,8 @@ def build(conn, today: date, next_days: int = 4, checkin_id: int | None = None) 
         "reminders": reminders(conn, today),
         "day_flags": conn.execute(
             """select kind, severity, message from flags where flag_date = %s and subject_id is null
-               and kind in ('downhill_load', 'shin_load', 'heat_illness') order by kind""", (today,)).fetchall(),
+               and kind in ('downhill_load', 'shin_load', 'heat_illness', 'heat_prep') order by kind""",
+            (today,)).fetchall(),
         "pending_checkin": checkins.pending(conn, today, checkin_id),
         "proposals": conn.execute(
             "select id, source, explanation as changes, reason, flags from plan_proposals "

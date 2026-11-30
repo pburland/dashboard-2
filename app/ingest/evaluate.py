@@ -156,6 +156,17 @@ def health_checks(conn, today: date, hours: list[heat.HourlyWeather]) -> dict:
                              f"Possible heat illness {out['heat_illness']}. Easy only for 48 hours; heat limits "
                              "are 5°F lower for the rest of the season. Drink, salt, and see a doctor if you "
                              "feel confused, faint or very unwell.", {}), today, None, None)
+    from app.analysis import heat_exposure
+    try:
+        out["heat_sessions"] = heat_exposure.record_yesterday(conn, today, hours)
+    except Exception as e:
+        out["heat_sessions_error"] = f"{type(e).__name__}: {e}"[:200]
+    a = conn.execute("""select race_date from races where priority = 1 and status = 'planned' and race_date >= %s
+                        order by race_date limit 1""", (today,)).fetchone()
+    advice = heat_exposure.sauna_advice(conn, today, a and a["race_date"])
+    conn.execute("delete from flags where flag_date = %s and kind = 'heat_prep'", (today,))
+    if advice:
+        save_flag(conn, Flag("heat_prep", Severity.WARN, advice, {}), today, None, None)
     sl = shin_load.check(conn, today)
     conn.execute("delete from flags where flag_date = %s and kind in ('downhill_load', 'shin_load')", (today,))
     for f in sl["flags"]:

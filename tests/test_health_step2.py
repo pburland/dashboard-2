@@ -87,8 +87,25 @@ def test_reminders_on_today_and_season(conn):  # noqa: F811
     assert [r["title"] for r in soon] == ["Doctor's OK for Cotopaxi"]
     titles = [r["title"] for r in view.reminders(conn, date(2026, 12, 1), days=400)]
     assert titles == ["Doctor's OK for Cotopaxi", "Bike fit", "Pick an open-water swim spot", "Power meter pedals",
-                      "Tri suit", "Swimskin"]
+                      "Tri suit", "Swimskin", "Carb-load rehearsal (Thu-Fri)"]
     conn.execute("update reminders set done_on = '2027-01-06' where title = 'Doctor''s OK for Cotopaxi'")
     assert view.reminders(conn, date(2027, 1, 7)) == []
     s = view.season(conn, date(2026, 12, 1))
     assert s["cotopaxi"]["verdict"] is None and "Texas" in s["cotopaxi"]["rule"]
+
+
+@needs_db
+def test_heat_exposure_and_last_three_weeks_sauna_advice(conn):  # noqa: F811
+    from app.analysis import heat_exposure
+    race = date(2027, 9, 26)
+    day = date(2027, 9, 10)
+    hours = [heat.HourlyWeather(datetime(2027, 9, 9, h, tzinfo=TZ), 84.0, 60.0) for h in range(5, 20)]
+    conn.execute("""insert into activities (provider, external_id, start_local, local_date, sport, duration_s, raw)
+                    values ('manual', 'out', %s, %s, 'run', 3000, '{"activityType": {"typeKey": "running"}}'),
+                           ('manual', 'in', %s, %s, 'bike', 3600, '{"activityType": {"typeKey": "indoor_cycling"}}')""",
+                 (datetime(2027, 9, 9, 7), date(2027, 9, 9), datetime(2027, 9, 9, 18), date(2027, 9, 9)))
+    assert heat_exposure.record_yesterday(conn, day, hours) == 1                    # the KICKR ride doesn't count
+    s = heat_exposure.status(conn, day)
+    assert s["hot_sessions_14d"] == 1 and not s["acclimated"]
+    assert "sauna" in heat_exposure.sauna_advice(conn, day, race)
+    assert heat_exposure.sauna_advice(conn, date(2027, 8, 20), race) is None        # only the last 3 weeks
