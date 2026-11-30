@@ -116,7 +116,7 @@ def test_lift_checkpoints_come_from_the_confirmed_goals(conn):
     labels = [g[0] for g in goals]
     assert labels[:2] == ["Bench", "Squat"]
     bench = dict(goals[0][2])
-    assert bench[date(2027, 7, 25)] == 185
+    assert bench[date(2027, 9, 26)] == 185
     _log(conn, date(2026, 12, 1), "Bench Press (Barbell)", [(135, 5, 8)])
     text = s.bench_checkpoint(s.recommend(conn, date(2026, 12, 7), phase_kind="base"), date(2026, 12, 7), goals)
-    assert "**Bench**" in text and "160 by Dec 31" in text and "**Squat**" in text
+    assert "**Bench**" in text and "160 by Jan 24" in text and "**Squat**" in text

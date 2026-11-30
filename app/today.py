@@ -294,10 +294,13 @@ def season(conn, today: date) -> dict:
     ret = ({"start": ep.return_started_on, "end": ep.return_ends_on}
            if ep and ep.return_started_on and ep.return_ends_on and ep.return_ends_on >= today else None)
     plan = (conn.execute("select target from goals where name = 'Daily targets'").fetchone() or {}).get("target") or {}
-    blocks = [b for b in (plan.get("nutrition_plan") or {}).get("deficit_blocks", []) if b["to"] >= today.isoformat()]
+    np_ = plan.get("nutrition_plan") or {}
+    blocks = [b for b in np_.get("deficit_blocks", []) if b["to"] >= today.isoformat()]
+    surplus = [b for b in np_.get("surplus_blocks", []) if b["to"] >= today.isoformat()]
     cps = [{"date": c["date"], "name": c["name"]} for c in checkpoints.CHECKPOINTS if c["date"] >= today]
     lifts = [{"lift": label, "date": d, "lb": v} for label, _, pts in strength.lift_checkpoints(conn)
              for d, v in pts if d >= today]
     return {"today": today, "phases": phases, "races": races, "events": events, "return": ret,
-            "deficit_blocks": blocks, "checkpoints": cps, "lift_checkpoints": lifts,
-            "undecided": "Puerto Rico (Mar 14) or Texas (Apr 4): undecided; the plan builds to the earlier date"}
+            "deficit_blocks": blocks, "surplus_blocks": surplus, "checkpoints": cps, "lift_checkpoints": lifts,
+            "undecided": "70.3: Puerto Rico (Mar 14) or Texas (Apr 4), undecided; the plan uses Puerto Rico "
+                         "until you choose (switching to Texas is one change)"}

@@ -499,6 +499,7 @@ async function renderSeason() {
     data.events.forEach(e => items.push([e.event_date, e.kind === 'test' ? '⏱' : '★', e.title, '']));
     if (data.return) items.push([data.return.end, '✓', 'Comeback ends', 'normal training from the next day']);
     data.checkpoints.forEach(c => items.push([c.date, '◆', c.name, '']));
+    (data.surplus_blocks || []).forEach(b => items.push([b.from, '🍽', `Calorie surplus: ${b.name}`, `to ${day(b.to)} · +${b.kcal_lift} on lifting days, +${b.kcal_other} other days`]));
     data.deficit_blocks.forEach(b => items.push([b.from, '🍽', `Calorie deficit: ${b.name}`, `to ${day(b.to)} · ${b.kcal} kcal under on easy days`]));
     data.lift_checkpoints.forEach(l => items.push([l.date, '🏋️', `${l.lift} checkpoint: ${l.lb} lb`, '']));
     items.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -579,7 +580,7 @@ function weightCard(w) {
     yfmt: v => v.toFixed(1)});
   return `<section class="card"><div class="label">Body weight · 7-day average</div>
     <div class="row"><div class="stat"><div class="v">${now.avg7}<small> lb</small></div><div class="n">${perWk <= 0 ? 'down' : 'up'} ${Math.abs(perWk).toFixed(1)} lb a week over 2 weeks</div></div></div>
-    ${chart}<div class="n4m">Dots are weigh-ins, the line is the 7-day average. In a deficit block the target is losing about 0.4–0.8 lb a week; faster than that, the app eases the deficit.</div></section>`;
+    ${chart}<div class="n4m">Dots are weigh-ins, the line is the 7-day average. In a muscle block the aim is gaining up to 0.5 lb a week; faster than that two weeks running, the app trims the surplus by 150 kcal.</div></section>`;
 }
 
 function efficiencyCard(e) {
@@ -727,7 +728,7 @@ async function renderTrends() {
       <section class="card"><div class="label">How hard it felt · 7-day average RPE</div>${rpeSvg}</section>
       <section class="card"><div class="label">Bench press · estimated 1RM</div>${last ? `
       <div class="row"><div class="stat"><div class="v">${Math.round(last.e1rm)}<small> lb</small></div><div class="n">${fmt(last.day, {month: 'short', day: 'numeric'})} · top set ${last.top} lb</div></div>
-      <div style="text-align:right">${data.bench_goal ? `<span class="pill ${last.e1rm >= data.bench_goal ? 'ok' : 'off'}">${last.e1rm >= data.bench_goal ? `✓ ${data.bench_goal} reached` : `Goal ${data.bench_goal} by Lake Placid`}</span>` : ''}</div></div>
+      <div style="text-align:right">${data.bench_goal ? `<span class="pill ${last.e1rm >= data.bench_goal ? 'ok' : 'off'}">${last.e1rm >= data.bench_goal ? `✓ ${data.bench_goal} reached` : `Goal ${data.bench_goal} by Chattanooga`}</span>` : ''}</div></div>
       <table style="margin-top:10px">${b.slice(-8).reverse().map(x => `<tr><td>${fmt(x.day, {month: 'short', day: 'numeric'})}</td><td>${x.e1rm} lb est.</td><td class="muted">top ${x.top}</td></tr>`).join('')}</table>` : '<p class="muted">No bench sessions in Hevy yet.</p>'}</section>`;
   } catch (e) { if (e.auth) return showSignin('Signed out on this device. Paste your token again.'); $('trends').innerHTML = errorCard('Trends', e.why || e.message); }
 }

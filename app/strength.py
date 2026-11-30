@@ -36,8 +36,8 @@ REENTRY = rules.value("strength_reentry")
 GAP_DAYS = rules.value("strength_gap_days")
 # Bench e1RM checkpoints (strength report, Oct 2026): date -> smoothed trend to reach.
 # Fallback only; the checkpoints of record live in goals.target (seed 020).
-BENCH_CHECKPOINTS = [(date(2026, 12, 31), 160), (date(2027, 3, 1), 175), (date(2027, 5, 1), 180),
-                     (date(2027, 7, 25), 185)]
+BENCH_CHECKPOINTS = [(date(2027, 1, 24), 160), (date(2027, 3, 1), 165), (date(2027, 6, 6), 180),
+                     (date(2027, 9, 26), 185)]
 
 
 @dataclass(frozen=True)
@@ -49,30 +49,52 @@ class Lift:
     rpe: float = 8.0               # target RPE for the top set / ceiling for accessories
     backoffs: int = 0
     bodyweight: bool = False
+    backoff_reps: int | None = None   # hypertrophy: back-offs for more reps at a lighter load
 
 
-# One fixed Push / Pull / Legs routine with crossover sets (bench twice a week),
-# adapted from Felipe's; exercises from Patrick's Hevy log. Sets are the Base dose.
+def _backoff(lift: "Lift", reps: int, load: float | None):
+    """(sets, reps, load) for the back-off sets. Same reps: 90% of the top set. More reps
+    (hypertrophy, e.g. top 5 then 8s): the load the e1RM table gives for those reps at
+    half an RPE easier than the top set."""
+    if not load or not lift.backoffs:
+        return None
+    if not lift.backoff_reps or lift.backoff_reps == reps:
+        return (lift.backoffs, reps, round_to(load * BACKOFF))
+    r = lift.backoff_reps
+    return (lift.backoffs, r, round_to(load * pct(r, lift.rpe - 0.5) / pct(reps, lift.rpe)))
+
+
+# Push / Pull / Legs with crossover sets (bench twice a week), adapted from Felipe's.
+# Hypertrophy from Dec 14 2026 (Patrick, Nov 29: "get big, muscular, vascular, then
+# lean out"): one heavy top set on bench, row and squat, back-offs and accessories
+# at 8-12 reps. Hard sets a week at the Base dose (3 sessions): chest ~13, back ~12,
+# quads ~10, biceps ~6 direct, triceps ~6 direct (plus the presses and rows).
+# Build and peak periods keep the loads and cut the sets (PHASE_SETS).
 ROUTINE: dict[str, list[Lift]] = {
     "Push (Tue)": [
-        Lift("Bench Press (Barbell)", "top", 1, 5, 8.0, backoffs=3),
-        Lift("Overhead Press (Barbell)", "acc", 3, (6, 8)),
+        Lift("Bench Press (Barbell)", "top", 1, 5, 8.0, backoffs=3, backoff_reps=8),
         Lift("Incline Bench Press (Dumbbell)", "acc", 3, (8, 12)),
+        Lift("Overhead Press (Barbell)", "acc", 2, (8, 10)),
+        Lift("Chest Fly (Dumbbell)", "acc", 2, (10, 15)),
         Lift("Triceps Pushdown", "acc", 3, (10, 15)),
         Lift("Lateral Raise (Dumbbell)", "acc", 3, (12, 20)),
     ],
     "Pull (Wed)": [
-        Lift("Bent Over Row (Barbell)", "top", 1, 6, 8.0, backoffs=2),
+        Lift("Bent Over Row (Barbell)", "top", 1, 6, 8.0, backoffs=2, backoff_reps=10),
         Lift("Pull Up", "acc", 3, (6, 10), bodyweight=True),
-        Lift("Romanian Deadlift (Barbell)", "acc", 2, (6, 8)),
+        Lift("Lat Pulldown (Cable)", "acc", 3, (8, 12)),
+        Lift("Romanian Deadlift (Barbell)", "acc", 2, (8, 10)),
         Lift("Face Pull", "acc", 3, (12, 20)),
-        Lift("Bicep Curl (Dumbbell)", "acc", 3, (10, 15)),
+        Lift("Bicep Curl (Dumbbell)", "acc", 3, (8, 12)),
+        Lift("Hammer Curl (Dumbbell)", "acc", 3, (10, 15)),
     ],
     "Legs (Thu)": [
-        Lift("Squat (Barbell)", "top", 1, 5, 8.0, backoffs=2),
+        Lift("Squat (Barbell)", "top", 1, 5, 8.0, backoffs=3, backoff_reps=8),
         Lift("Bench Press (Barbell)", "volume", 3, 8, 7.5),          # crossover: second, lighter bench
         Lift("Leg Press (Machine)", "acc", 3, (8, 12)),
+        Lift("Leg Extension (Machine)", "acc", 3, (10, 15)),
         Lift("Seated Leg Curl (Machine)", "acc", 3, (10, 15)),
+        Lift("Overhead Triceps Extension (Cable)", "acc", 3, (10, 15)),
         Lift("Standing Calf Raise (Machine)", "acc", 3, (10, 15)),
     ],
 }
@@ -233,7 +255,7 @@ def _top(lift: Lift, weeks, ws: date, cutting: bool, n_sets: int, flags: list[st
         load = round_to(last * REENTRY[re]) if last else None
         return Rec(lift.exercise, n_sets, str(reps), load, min(lift.rpe, 7.0),
                    f"Re-entry week {re + 1} of {len(REENTRY)}: {int(REENTRY[re] * 100)}% of your last working weight",
-                   (lift.backoffs, reps, round_to(load * BACKOFF)) if load and lift.backoffs else None)
+                   _backoff(lift, reps, load))
     if t is None:
         return Rec(lift.exercise, n_sets, str(reps), None, lift.rpe, "No logged sets yet: pick a weight you could lift 2 more times")
     load = t * pct(reps, lift.rpe)
@@ -254,7 +276,7 @@ def _top(lift: Lift, weeks, ws: date, cutting: bool, n_sets: int, flags: list[st
         flags.append(f"{lift.exercise}: e1RM trend flat or falling for 3 weeks.")
     load = round_to(load)
     return Rec(lift.exercise, n_sets, str(reps), load, lift.rpe, note,
-               (lift.backoffs, reps, round_to(load * BACKOFF)) if lift.backoffs else None)
+               _backoff(lift, reps, load))
 
 
 def _volume(lift: Lift, weeks, ws: date, n_sets: int) -> Rec:

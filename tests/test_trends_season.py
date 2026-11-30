@@ -41,4 +41,5 @@ def test_season_page(conn_now):  # noqa: F811
     assert any(r["name"] == "IRONMAN Chattanooga" for r in s["races"])
     assert not any(r["name"] == "IRONMAN Lake Placid" for r in s["races"])          # archived
     assert {l["lift"] for l in s["lift_checkpoints"]} == {"Bench", "Squat"}
-    assert s["deficit_blocks"][0]["from"] == "2026-11-30"
+    assert s["deficit_blocks"][0]["from"] == "2028-02-01"                        # lean out after the muscle goal
+    assert s["surplus_blocks"][0]["name"] == "muscle block 1"

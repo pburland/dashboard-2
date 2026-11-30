@@ -8,6 +8,9 @@ From 7-day averages of morning weigh-ins:
       (taken from rest and easy days; the energy-availability floor still applies)
   R5  at maintenance: drift > 0.5 kg over two weeks -> +/-175 kcal/day
   R8  race weeks: no change
+  M1  muscle (surplus) block: gaining more than 0.5 lb a week two weeks running
+      -> that block's surplus drops by 150 kcal/day (nutrition_plan.surplus_cut);
+      weight only, no waist measurement (Patrick, Nov 29 2026)
 The adjustment is stored in the nutrition plan (goals."Daily targets".target.
 nutrition_plan.kcal_adjust), bounded to +/-400, and the daily targets add it.
 """
@@ -23,6 +26,8 @@ LB_PER_KG = 2.20462
 STEP_KCAL = rules.value("weight_step_kcal")
 MAX_ADJUST = rules.value("weight_max_adjust_kcal")
 TOL_KG = 0.15
+SURPLUS_MAX_GAIN_LB = 0.5          # per week, two weeks running
+SURPLUS_CUT_KCAL = 150
 
 
 def weekly_avgs(conn, ws: date, weeks: int = 3) -> list[float | None]:
@@ -72,6 +77,33 @@ def check(conn, ws: date, phase_kind: str | None = None, apply: bool = True) -> 
     out["change_lb"] = round(avgs[-1] - avgs[-2], 1)
     out["target_change_lb"] = round(-target * LB_PER_KG, 1)
     step = 0
+    from app import nutrition
+    sb = nutrition.surplus_block(plan, mid)
+    if phase_kind != "race" and sb:
+        gains = [b - a for a, b in zip(avgs, avgs[1:]) if a is not None and b is not None]
+        out["target_change_lb"] = SURPLUS_MAX_GAIN_LB
+        cut = (plan.get("surplus_cut") or {}).get(sb["name"], 0)
+        if len(gains) == 2 and all(g > SURPLUS_MAX_GAIN_LB for g in gains):
+            if plan.get("surplus_cut_week") == ws.isoformat():
+                out["why"] = "Gaining faster than 0.5 lb a week two weeks running. (Surplus already cut this week.)"
+            elif cut >= max(sb["kcal_lift"], sb["kcal_other"]):
+                out["why"] = "Gaining faster than 0.5 lb a week, and the surplus is already at zero: tell the coach."
+            else:
+                new = cut + SURPLUS_CUT_KCAL
+                out["adjust"] = -SURPLUS_CUT_KCAL
+                out["surplus_cut"] = new
+                out["why"] = (f"Gaining faster than 0.5 lb a week two weeks running: surplus cut by "
+                              f"{SURPLUS_CUT_KCAL} kcal a day for the rest of {sb['name']}.")
+                if apply:
+                    conn.execute("""update goals set target = jsonb_set(jsonb_set(target,
+                                      '{nutrition_plan,surplus_cut}',
+                                      coalesce(target->'nutrition_plan'->'surplus_cut', '{}'::jsonb) || %s),
+                                      '{nutrition_plan,surplus_cut_week}', %s)
+                                    where name = 'Daily targets' and target ? 'nutrition_plan'""",
+                                 (Jsonb({sb["name"]: new}), Jsonb(ws.isoformat())))
+        else:
+            out["why"] = f"Muscle block ({sb['name']}): gaining up to 0.5 lb a week is the aim."
+        return out
     if phase_kind == "race":
         out["why"] = "Race week: no calorie changes (expect +1-2 lb from carb loading)."
     elif block:
@@ -111,6 +143,6 @@ def markdown(c: dict) -> str:
     if c.get("avg_lb") is None or c.get("change_lb") is None:
         return f"**Body weight**: {c['why']}"
     s = f"**Body weight**: 7-day average {c['avg_lb']:g} lb ({c['change_lb']:+g} lb; plan {c['target_change_lb']:+g}). {c['why']}"
-    if c["adjust"]:
+    if c["adjust"] and not c.get("surplus_cut"):
         s += f" Daily calories {c['adjust']:+d} from now on (total adjustment {c['kcal_adjust']:+d})."
     return s

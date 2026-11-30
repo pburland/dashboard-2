@@ -9,6 +9,13 @@ from tests.test_ingest import _fresh_db, needs_db
 
 @pytest.fixture
 def conn(monkeypatch):
+    """The deficit-block plan as it stood before the muscle goal (seeds through 025)."""
+    with _fresh_db(monkeypatch, "025_chattanooga_a_race.sql") as c:
+        yield c
+
+
+@pytest.fixture
+def conn_now(monkeypatch):
     with _fresh_db(monkeypatch, None) as c:
         yield c
 
@@ -48,3 +55,22 @@ def test_early_block_weeks_and_missing_data_change_nothing(conn):
     c = bodycomp.check(conn, date(2026, 12, 7))
     assert c["adjust"] == 0 and "Week 2" in c["why"] and _adjust(conn) == 0
     assert "7-day average 156" in bodycomp.markdown(c)
+
+
+@needs_db
+def test_surplus_block_trims_when_gaining_too_fast(conn_now):
+    # Muscle block 1 from Dec 14: +0.8 then +0.8 lb a week -> surplus cut by 150, once.
+    _weigh(conn_now, date(2026, 12, 14), [150.0] * 7)
+    _weigh(conn_now, date(2026, 12, 21), [150.8] * 7)
+    _weigh(conn_now, date(2026, 12, 28), [151.6] * 7)
+    c = bodycomp.check(conn_now, date(2026, 12, 28))
+    assert c["adjust"] == -150 and "surplus cut by 150" in c["why"]
+    assert bodycomp.check(conn_now, date(2026, 12, 28))["adjust"] == 0          # re-run: no double cut
+    plan = conn_now.execute("select target from goals where name = 'Daily targets'").fetchone()["target"]["nutrition_plan"]
+    assert plan["surplus_cut"] == {"muscle block 1": 150} and _adjust(conn_now) == 0
+    t = nutrition.targets(1850, 151.6, [{"sport": "strength", "duration_min": 60}], health="clear",
+                          phase_kind="base", deficit_goal=True, day=date(2026, 12, 29), plan=plan)
+    assert any("+200 for muscle gain" in w for w in t["why"])
+    # Gaining slowly is fine.
+    _weigh(conn_now, date(2027, 1, 4), [151.8] * 7)
+    assert bodycomp.check(conn_now, date(2027, 1, 4))["adjust"] == 0

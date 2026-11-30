@@ -717,7 +717,7 @@ def _place_strength(drafts: list[Draft], ws: date, today: date, kind: str, gate_
             kk, hh = ("bodyweight", False) if away else (k, heavy)
             if d >= today and ok(d, hh, used):
                 x.date, x.kind, x.heavy_lower = d, kk, hh
-                x.duration_min = 20 if kk == "bodyweight" else (35 if kk == "light" else 45)
+                x.duration_min = 20 if kk == "bodyweight" else (35 if kk == "light" else (60 if kind == "base" else 45))
                 if kk == "bodyweight":
                     x.title = "Strength: bodyweight"
                 placed.append(x)

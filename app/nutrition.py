@@ -5,12 +5,14 @@ data in the "Daily targets" goal (goals.target.nutrition_plan), so the plan of
 record can change without code:
 
   calories = working RMR x 1.35 (daily life; plan neat_factor) + the day's training
+             + the muscle block's surplus (+350 on lifting days, +150 on other
+               days; nutrition_plan.surplus_blocks), only when health is clear
              - the block's deficit on rest, lift and easy days inside a
                deficit block (never on key or long days, weekends, during a
                hold or the return, or below the energy-availability floor)
   energy availability = (calories - training) / fat-free mass:
              >= 30 kcal/kg on a deficit day, never planned below 25
-  protein  = 160 g every day (or ~1 g/lb without a plan)
+  protein  = 160 g every day, 170 g above 165 lb (or ~1 g/lb without a plan)
   carbs    = g/kg by day type: rest 3.5, lift 3.75, easy 4.5, lift + easy 5,
              key 6, long run 7, long ride 3 h+ 9
 Training calories: run ~1 kcal/kg/km, bike ~600 kcal/h (Z2) / ~800 (harder),
@@ -67,6 +69,23 @@ def _block(plan: dict | None, day: date | None) -> dict | None:
     return None
 
 
+def surplus_block(plan: dict | None, day: date | None) -> dict | None:
+    """The muscle-gain block covering ``day`` (goals nutrition_plan.surplus_blocks), if any."""
+    if not plan or not day:
+        return None
+    for b in plan.get("surplus_blocks") or []:
+        if date.fromisoformat(b["from"]) <= day <= date.fromisoformat(b["to"]):
+            return b
+    return None
+
+
+def surplus_kcal(plan: dict | None, block: dict, lifting: bool) -> int:
+    """+kcal for the day: the lift-day or other-day amount, less any cut the weekly
+    weight check made in this block (gaining faster than 0.5 lb a week)."""
+    cut = ((plan or {}).get("surplus_cut") or {}).get(block["name"], 0)
+    return max(0, (block["kcal_lift"] if lifting else block["kcal_other"]) - cut)
+
+
 def targets(rmr: int | None, weight_lb: float | None, sessions: list[dict], *, health: str,
             phase_kind: str | None, deficit_goal: bool, day: date | None = None,
             plan: dict | None = None, ffm_kg: float | None = None) -> dict | None:
@@ -88,7 +107,14 @@ def targets(rmr: int | None, weight_lb: float | None, sessions: list[dict], *, h
         why.append(f"{adj:+d} from the weekly weight check")
     weekend = day is not None and day.weekday() >= 5
     hard_day = kind in ("key", "long_run", "long_ride")
-    if health in ("hold", "return"):
+    sb = surplus_block(plan, day) if plan is not None else None
+    if sb and health == "clear":
+        lifting = any(s.get("sport") == "strength" for s in sessions)
+        extra = surplus_kcal(plan, sb, lifting)
+        if extra:
+            kcal += extra
+            why.append(f"+{extra} for muscle gain ({sb['name']}, {'lifting' if lifting else 'non-lifting'} day)")
+    elif health in ("hold", "return"):
         why.append("no deficit while recovering")
     elif deficit_goal and health == "clear" and not hard_day and not weekend:
         if plan is not None:
@@ -109,6 +135,8 @@ def targets(rmr: int | None, weight_lb: float | None, sessions: list[dict], *, h
         kcal = floor
         why.append("raised to the energy-availability floor")
     protein = (plan or {}).get("protein_g") or round(weight_lb, -1)
+    if (plan or {}).get("protein_g_heavy") and weight_lb > plan.get("protein_heavy_above_lb", 999):
+        protein = plan["protein_g_heavy"]                 # 170 g once he weighs over 165 lb
     carbs = kg * CARBS_G_PER_KG[kind]
     return {"kcal": int(round(kcal, -1)), "protein_g": int(protein),
             "carbs_g": int(round(carbs, -1)), "fat_min_g": FAT_MIN_G,
