@@ -68,7 +68,62 @@ function build(d, family) {
   return w;
 }
 
+// ── Lock Screen (accessory) widgets: small, one-colour, no background ─────
+const LOCK = ["accessoryRectangular", "accessoryInline", "accessoryCircular"];
+
+function shortStatus(d) {
+  return d.status.replace("Comeback day ", "Comeback ").replace("Clear to train", "Clear");
+}
+
+function nextSession(d) {
+  if (!d.allowed) return "No workout today";
+  const s = d.sessions.find(x => !x.done) || null;
+  if (!s) return d.sessions.length ? "All done ✓" : "Rest day";
+  const name = s.title.replace("Strength: ", "").split(" (")[0];
+  return name + (s.min ? ` ${s.min}′` : "");
+}
+
+function line(stack, s, size, bold) {
+  const t = stack.addText(s);
+  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.7;
+  return t;
+}
+
+function buildLock(d, family) {
+  const w = new ListWidget();
+  w.url = BASE + "/";
+  w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
+  if (family === "accessoryInline") {                  // one line above the clock
+    line(w, `${nextSession(d)} · ${shortStatus(d)}`, 12);
+    return w;
+  }
+  if (family === "accessoryCircular") {                // race countdown
+    w.addAccessoryWidgetBackground = true;
+    const t = line(w, d.race ? String(d.race.days) : "–", 16, true);
+    t.centerAlignText();
+    const u = line(w, "days", 9);
+    u.centerAlignText();
+    return w;
+  }
+  line(w, shortStatus(d), 13, true);                   // rectangular: 3 short lines
+  line(w, nextSession(d), 12);
+  const foot = [];
+  if (d.fuel && d.fuel.kcal) foot.push(`${d.fuel.kcal} kcal`);
+  if (d.race) foot.push(`${d.race.days}d to race`);
+  line(w, foot.join(" · ") || (d.why || ""), 11);
+  return w;
+}
+
 function errorWidget(msg) {
+  if (LOCK.includes(config.widgetFamily)) {
+    const w = new ListWidget();
+    w.url = BASE + "/";
+    line(w, "Training", 12, true);
+    line(w, msg, 10);
+    return w;
+  }
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
   w.url = BASE + "/";
@@ -81,7 +136,8 @@ function errorWidget(msg) {
 const key = await phoneKey();
 let widget;
 try {
-  widget = key ? build(await load(key), config.widgetFamily || "medium")
+  const family = config.widgetFamily || "medium";
+  widget = key ? (LOCK.includes(family) ? buildLock(await load(key), family) : build(await load(key), family))
                : errorWidget("Open Scriptable and run this script once to enter your phone key.");
 } catch (e) {
   widget = errorWidget(String(e.message || e));
