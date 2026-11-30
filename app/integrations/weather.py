@@ -21,16 +21,16 @@ _LOCK = threading.Lock()
 TTL_S = 3600
 
 
-def hourly_forecast(days: int = 2, place=None) -> list[HourlyWeather]:
-    """``place`` is an app.travel.Place; default home. Up to 16 days ahead.
-    Cached for an hour per place."""
+def hourly_forecast(days: int = 2, place=None, past_days: int = 0) -> list[HourlyWeather]:
+    """``place`` is an app.travel.Place; default home. Up to 16 days ahead, plus
+    ``past_days`` back (the heat-illness check reads yesterday). Cached for an hour per place."""
     if place is None:
         s = load_settings()
         lat, lng, tz_name = s.home_lat, s.home_lng, s.tz_name
     else:
         lat, lng, tz_name = place.lat, place.lng, place.tz_name
     days = min(days, 16)
-    key = (round(lat, 3), round(lng, 3), tz_name, days)
+    key = (round(lat, 3), round(lng, 3), tz_name, days, past_days)
     with _LOCK:
         hit = _CACHE.get(key)
         if hit and time.monotonic() - hit[0] < TTL_S:
@@ -39,7 +39,7 @@ def hourly_forecast(days: int = 2, place=None) -> list[HourlyWeather]:
         "latitude": lat, "longitude": lng,
         "hourly": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability",
         "temperature_unit": "fahrenheit", "timezone": tz_name,
-        "forecast_days": days,
+        "forecast_days": days, **({"past_days": past_days} if past_days else {}),
     })
     r.raise_for_status()
     h = r.json()["hourly"]

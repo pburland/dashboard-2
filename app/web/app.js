@@ -301,6 +301,7 @@ function checkinCard(p) {
     <div class="ci-q">Felt:</div><div class="ci-row ci-felt"><button type="button" data-felt="good">Good</button><button type="button" data-felt="fine">Fine</button><button type="button" data-felt="bad">Bad</button></div>
     <div class="ci-q">Any pain?</div><div class="ci-row ci-pain"><button type="button" data-pain="0">No</button><button type="button" data-pain="1">Yes</button></div>
     <input id="ci-where" type="text" placeholder="Where?" maxlength="200" hidden>
+    ${['run', 'bike'].includes(p.sport) ? `<label class="ci-heat"><input type="checkbox" id="ci-heat"> Heat symptoms: dizzy, chills in the heat, stopped sweating, or sick/confused</label>` : ''}
     <input id="ci-note" type="text" placeholder="Anything else? (optional)" maxlength="1000">
     <button class="primary-btn" id="ci-done" disabled>Done.</button>
     ${p.planned_workout_id && !p.activity_id ? `<div class="ci-skip"><button class="btn-link" id="ci-skip">Didn't do it</button>
@@ -335,7 +336,7 @@ function wireCheckin() {
       const r = await post('/api/checkin', {planned_workout_id: card.dataset.pid ? Number(card.dataset.pid) : null,
         activity_id: card.dataset.aid ? Number(card.dataset.aid) : null, rpe: st.rpe, felt: st.felt, pain: st.pain,
         pain_detail: st.pain ? $('ci-where').value.trim() || null : null,
-        note: $('ci-note').value.trim() || null}, 15000);
+        note: $('ci-note').value.trim() || null, heat_symptoms: !!$('ci-heat')?.checked}, 15000);
       card.innerHTML = `<div class="label">Checked in</div><div>${esc(r.effects.length ? r.effects.join(' ') : 'Saved.')}</div>`;
       if (r.effects.length) setTimeout(start, 600);       // the gate changed: refresh Today
     } catch (e) {
@@ -413,7 +414,7 @@ function renderToday(t, cached) {
   const OFF = ['skipped', 'replaced'];
   const sessions = t.sessions.filter(s => !s.suppressed && !OFF.includes(s.status));
   const offLine = t.sessions.filter(s => OFF.includes(s.status)).map(offText).join(' ');
-  let todayHtml = statusLine(t.health, t.phase) + checkinCard(t.pending_checkin)
+  let todayHtml = statusLine(t.health, t.phase) + noticesCard(t.day_flags, t.reminders) + checkinCard(t.pending_checkin)
     + (t.proposals || []).map(p => `<section class="card">${proposalCard(p)}</section>`).join('');
   if (!t.health.prescriptions_allowed) {
     todayHtml += `<section class="card hold"><div class="state"><span class="dot"></span>Health hold</div><h2>No workout today.</h2>
@@ -434,7 +435,7 @@ function renderToday(t, cached) {
   todayHtml += gateCard(t.long_run_gate) + recentCard(t.recent_activities);
   if (t.readiness) todayHtml += `<details class="details-card"><summary>Recovery numbers</summary>${readinessCard(t.readiness)}</details>`;
   $('today').innerHTML = todayHtml;
-  wireCheckin(); wireProposals($('today')); wireClearance();
+  wireCheckin(); wireProposals($('today')); wireClearance(); wireReminders();
   if ($('clearopen')) $('clearopen').onclick = () => { $('clearopen').outerHTML = clearanceForm(); wireClearance(); };
   const last = t.last_sync ? new Date(t.last_sync.finished_at).toLocaleString('en-US', {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : 'never';
   $('sync').textContent = (cached ? `Offline · showing data from ${new Date(cached).toLocaleString()}. ` : '') + `Last sync ${last}`;
@@ -490,6 +491,24 @@ function wirePlanToggle() {
   $('plan').querySelectorAll('[data-view]').forEach(b => b.onclick = () => { planView = b.dataset.view; renderPlan(); });
 }
 
+// ── day notices: shin / downhill / heat-illness flags and reminders due soon ──
+function noticesCard(flags, rems) {
+  flags = flags || []; rems = rems || [];
+  if (!flags.length && !rems.length) return '';
+  const icon = {gear: '🛒', medical: '🩺', prompt: '❓', task: '•'};
+  return `<section class="card"><div class="label">Heads up</div>
+    ${flags.map(f => `<div class="flagline"><span class="pill warn">▲ ${esc(f.kind.replace(/_/g, ' '))}</span><span>${esc(f.message)}</span></div>`).join('')}
+    ${rems.map(r => `<div class="flagline" data-rem="${r.id}"><span>${icon[r.kind] || '•'} <b>${esc(r.title)}</b> · by ${esc(fmt(r.due_on, {month: 'short', day: 'numeric'}))}
+      <div class="n4m">${esc(r.detail)}</div></span><button class="ghost-btn rem-done">Done</button></div>`).join('')}</section>`;
+}
+
+function wireReminders() {
+  document.querySelectorAll('[data-rem] .rem-done').forEach(b => b.onclick = async () => {
+    const row = b.closest('[data-rem]');
+    try { await post(`/api/reminders/${row.dataset.rem}/done`, {}, 15000); row.remove(); } catch (e) { b.textContent = e.message; }
+  });
+}
+
 // The season on one page: phases as a strip, then everything dated in order.
 async function renderSeason() {
   try {
@@ -514,6 +533,7 @@ async function renderSeason() {
     (data.surplus_blocks || []).forEach(b => items.push([b.from, '🍽', `Calorie surplus: ${b.name}`, `to ${day(b.to)} · +${b.kcal_lift} on lifting days, +${b.kcal_other} other days`]));
     data.deficit_blocks.forEach(b => items.push([b.from, '🍽', `Calorie deficit: ${b.name}`, `to ${day(b.to)} · ${b.kcal} kcal under on easy days`]));
     data.lift_checkpoints.forEach(l => items.push([l.date, '🏋️', `${l.lift} checkpoint: ${l.lb} lb`, '']));
+    (data.reminders || []).forEach(r => items.push([r.due_on, r.kind === 'medical' ? '🩺' : r.kind === 'gear' ? '🛒' : '❓', r.title, r.detail]));
     items.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     let month = '';
     const list = items.map(([d, icon, title, sub]) => {
@@ -527,7 +547,8 @@ async function renderSeason() {
       <div class="strip">${strip}<div class="strip-now" style="left:${Math.min(100, Math.max(0, nowPct)).toFixed(1)}%" title="Today"></div></div>
       <div class="legend" style="margin:8px 0 4px"><span><i style="background:var(--muted)"></i>Comeback / prep</span><span><i style="background:var(--blue)"></i>Base</span>
         <span><i style="background:var(--orange)"></i>Build</span><span><i style="background:var(--red)"></i>Peak / race</span></div>
-      <div class="n4m">${esc(data.undecided)}</div></section>
+      <div class="n4m">${esc(data.undecided)}</div>
+      ${data.cotopaxi ? `<div class="n4m">${esc(data.cotopaxi.verdict ? 'Cotopaxi ' + day(data.cotopaxi.verdict.leave) + '–' + day(data.cotopaxi.verdict.back) + ': ' + data.cotopaxi.verdict.text : data.cotopaxi.rule + ' Add the trip dates to see which works.')}</div>` : ''}</section>
       <section class="card">${list || '<div class="n4m">Nothing scheduled yet.</div>'}</section>`;
     wirePlanToggle();
   } catch (e) { if (e.auth) return showSignin('Signed out on this device. Paste your token again.'); $('plan').innerHTML = errorCard('Season', e.why || e.message); }

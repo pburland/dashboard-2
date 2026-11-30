@@ -216,13 +216,15 @@ def api_checkin(planned_workout_id: int | None = Body(default=None, embed=True),
                 felt: str | None = Body(default=None, embed=True, pattern="^(good|fine|bad)$"),
                 pain: bool = Body(default=False, embed=True),
                 pain_detail: str | None = Body(default=None, embed=True, max_length=200),
-                note: str | None = Body(default=None, embed=True, max_length=1000)) -> dict:
+                note: str | None = Body(default=None, embed=True, max_length=1000),
+                heat_symptoms: bool = Body(default=False, embed=True)) -> dict:
     """Save a post-workout check-in; returns its effect on the next 48 hours."""
     from app import checkins, db
     try:
         with db.connect() as conn:
             r = checkins.submit(conn, planned_workout_id=planned_workout_id, activity_id=activity_id, rpe=rpe,
-                                felt=felt, pain=pain, pain_detail=pain_detail, note=note)
+                                felt=felt, pain=pain, pain_detail=pain_detail, note=note,
+                                heat_symptoms=heat_symptoms)
     except ValueError as e:
         raise HTTPException(400, str(e))
     except LookupError as e:
@@ -487,6 +489,19 @@ def api_approve(week_start: str = Body(..., embed=True), lift_swaps: bool = Body
         raise HTTPException(400, "week_start must be a Monday")
     with db.connect() as conn:
         return approval.approve(conn, ws, clock.today(), accept_swaps=lift_swaps)
+
+
+@app.post("/api/reminders/{rid}/done", dependencies=[Depends(require_admin)])
+def api_reminder_done(rid: int) -> dict:
+    """Tick off a reminder (gear bought, doctor seen)."""
+    from app import db
+    with db.connect() as conn:
+        r = conn.execute("update reminders set done_on = %s where id = %s returning id, title",
+                         (clock.today(), rid)).fetchone()
+        conn.commit()
+    if not r:
+        raise HTTPException(404, "no such reminder")
+    return dict(r)
 
 
 @app.post("/api/tests/{test_id}/{choice}", dependencies=[Depends(require_admin)])

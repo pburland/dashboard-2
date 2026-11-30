@@ -142,10 +142,22 @@ def assess(today: date, *, rhr: dict, hrv: dict, runs: list, baseline: int | Non
     return Watch(tuple(notes), caution, learning)
 
 
+def ends_on(conn) -> date | None:
+    """The watch runs through the recovery week after the 70.3 (Patrick, Nov 29 2026)."""
+    r = conn.execute("select max(end_date) as d from phases where name = 'Recovery after the 70.3'").fetchone()
+    return r["d"] if r else None
+
+
 def load(conn, today: date) -> Watch:
-    """The watch from the database (recovery, matched easy runs, travel, the hold)."""
+    """The watch from the database (recovery, matched easy runs, travel, the hold).
+    Off after the 70.3 recovery week, unless a health episode is open again."""
     from app import db, travel
     from app.config import load_settings
+    end = ends_on(conn)
+    if end and today > end:
+        ep = db.open_episode(conn, today)
+        if not ep or (ep.return_ends_on is not None and ep.return_ends_on < today):   # no hold or return now
+            return Watch(notes=(), caution=None)
     since = today - timedelta(days=HRV_BASELINE_DAYS + 20)
     rec = conn.execute("select day, resting_hr, hrv_ms from recovery where day between %s and %s",
                        (since, today)).fetchall()

@@ -85,13 +85,15 @@ def recent(conn, since: date) -> list[dict]:
 
 
 def reason_for(conn, d: date) -> str | None:
-    return caution_reason(recent(conn, d - timedelta(days=CAUTION_DAYS)), d)
+    """Easy-only reason for day ``d``: a bad/pain check-in, or a heat illness (48 h)."""
+    from app.health import heat_illness
+    return caution_reason(recent(conn, d - timedelta(days=CAUTION_DAYS)), d) or heat_illness.reason_for(conn, d)
 
 
 # ── submit ───────────────────────────────────────────────────────────────
 def submit(conn, *, planned_workout_id: int | None = None, activity_id: int | None = None,
            rpe: int | None, felt: str | None, pain: bool = False, pain_detail: str | None = None,
-           note: str | None = None) -> dict:
+           note: str | None = None, heat_symptoms: bool = False) -> dict:
     """Save (or replace) the check-in for one session and apply its effects.
     Returns what changed, so the app can say it in one sentence."""
     from app.ingest import evaluate
@@ -128,7 +130,13 @@ def submit(conn, *, planned_workout_id: int | None = None, activity_id: int | No
                  pain_detail = excluded.pain_detail, note = excluded.note
                returning *""", vals).fetchone()
 
+    conn.execute("update check_ins set heat_symptoms = %s where id = %s", (bool(heat_symptoms), ci["id"]))
     effects: list[str] = []
+    if heat_symptoms:
+        from app.health import heat_illness
+        heat_illness.record(conn, on, "checkin", "reported heat symptoms after " + (plan["title"] if plan else "a session"))
+        effects.append("Heat symptoms: easy only for 48 hours, and heat limits are 5°F lower for the rest of the "
+                       "season. Drink with salt, cool down, and get help if you feel confused or faint.")
     if note and note.strip():
         # Anything typed goes to the weekly notes at once, so the coach and the report see it.
         what = plan["title"] if plan else "Workout"

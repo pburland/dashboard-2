@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from app.analysis.heat import THRESHOLDS, HourlyWeather, heat_index_f
+from app.analysis.heat import HEAT_ILLNESS_OFFSET_F, THRESHOLDS, HourlyWeather, heat_index_f
 
 WINDOWS: dict[int, list[tuple[time, time]]] = {
     **{d: [(time(16, 30), time(21, 30))] for d in range(5)},
@@ -61,12 +61,13 @@ def _hours_for(hours: list[HourlyWeather], start: datetime, end: datetime) -> li
 
 
 def best_time(d: date, duration_min: float, sport: str, slots: list[tuple[datetime, datetime]],
-              hours: list[HourlyWeather] | None = None, kind: str = "easy") -> Suggestion | None:
+              hours: list[HourlyWeather] | None = None, kind: str = "easy",
+              after_heat_illness: bool = False) -> Suggestion | None:
     """Earliest start wins ties; outdoors, the feels-like temperature closest
     to ~50°F with the least rain wins, and a heat no-go is never suggested."""
     dur = timedelta(minutes=max(15, duration_min or 45))
     outdoor = sport in OUTDOOR
-    nogo = THRESHOLDS.get(kind, THRESHOLDS["easy"])[1]
+    nogo = THRESHOLDS.get(kind, THRESHOLDS["easy"])[1] - (HEAT_ILLNESS_OFFSET_F if after_heat_illness else 0)
     best: tuple[float, Suggestion] | None = None
     for s, e in slots:
         t = s
@@ -118,6 +119,8 @@ def annotate(conn, days: list[dict], today: date, horizon_days: int = 14) -> str
         notes.append("work calendar not connected" if "GOOGLE_CALENDAR_ICS_URL" in str(e)
                      else f"work calendar unavailable ({type(e).__name__})")
     forecasts: dict[str, list] = {}
+    from app.health import heat_illness
+    lowered = heat_illness.lowered(conn, today)
     for d in days:
         if not (today <= d["date"] <= last):
             continue
@@ -140,7 +143,7 @@ def annotate(conn, days: list[dict], today: date, horizon_days: int = 14) -> str
             free = _minus(slots, used)
             kind = "long" if s.get("is_long") else ("quality" if s.get("max_zone") not in (None, "Z1", "Z2") else "easy")
             sug = best_time(d["date"], s.get("duration_min") or 45, s.get("sport", ""), free,
-                            forecasts.get(place.name), kind)
+                            forecasts.get(place.name), kind, lowered)
             if sug:
                 s["best_time"] = sug.as_dict() | ({"place": place.name} if place.away else {})
                 used.append((sug.start, sug.end + timedelta(minutes=15)))

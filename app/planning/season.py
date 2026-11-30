@@ -233,3 +233,40 @@ def apply(conn, version: str, from_date: date) -> list[dict]:
     conn.execute(sql(version, from_date))
     conn.commit()
     return [p for p in phases(version) if p["end"] >= from_date]
+
+
+# ── Cotopaxi vs the 70.3 (Patrick agreed Nov 30 2026) ────────────────────
+# About 3 weeks between getting back from altitude and racing, and about 10 days
+# between racing and flying out.
+BACK_BEFORE_RACE = timedelta(days=21)
+RACE_BEFORE_LEAVING = timedelta(days=10)
+B_RACE_DATE = {"pr": date(2027, 3, 14), "texas": date(2027, 4, 4)}
+
+
+def cotopaxi_fit(leave: date, back: date) -> dict:
+    """Which spring 70.3 still works around a Cotopaxi trip from ``leave`` to ``back``."""
+    ok = {v: back <= d - BACK_BEFORE_RACE or leave >= d + RACE_BEFORE_LEAVING for v, d in B_RACE_DATE.items()}
+    if ok["pr"] and ok["texas"]:
+        text = "Both 70.3s work around these dates."
+    elif ok["texas"]:
+        text = "Texas works; Puerto Rico doesn't (too close to the altitude trip)."
+    elif ok["pr"]:
+        text = "Puerto Rico works; Texas doesn't (too close to the altitude trip)."
+    else:
+        text = "Neither 70.3 works cleanly: move the trip or skip the spring 70.3."
+    return {"leave": leave, "back": back, "pr": ok["pr"], "texas": ok["texas"], "text": text}
+
+
+COTOPAXI_RULE = ("Cotopaxi vs the 70.3: back by ~Mar 10 → Texas works, Puerto Rico doesn't; leaving ~Mar 24 or "
+                 "later → Puerto Rico works, Texas doesn't; mid-March → neither works cleanly. (3 weeks from "
+                 "altitude to a race; 10 days from a race to flying out.)")
+
+
+def cotopaxi(conn) -> dict:
+    """The rule, plus a verdict once the trip is on the travel list (a stop in Ecuador)."""
+    r = conn.execute("""select min(start_date) as leave, max(end_date) as back from travel
+                        where place ilike any (array['%cotopaxi%', '%ecuador%', '%quito%'])""").fetchone()
+    out = {"rule": COTOPAXI_RULE, "verdict": None}
+    if r and r["leave"]:
+        out["verdict"] = cotopaxi_fit(r["leave"], r["back"])
+    return out

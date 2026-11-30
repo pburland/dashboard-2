@@ -242,6 +242,7 @@ def context(conn, today: date) -> dict:
             "select flag_date, message from flags where kind = 'recurring_pain' and flag_date >= %s",
             (today - timedelta(days=14),)).fetchall(),
         "preferences": (conn.execute("select user_prefs from profile where id = 1").fetchone() or {}).get("user_prefs"),
+        **_health_extras(conn, today),
         "plan_changes_7d": conn.execute(
             "select plan_date, action, reason, source, created_at::date as on from plan_changes "
             "where created_at > now() - interval '7 days' and undone_at is null order by created_at desc limit 10"
@@ -568,3 +569,20 @@ def messages(conn, conversation_id: int) -> list[dict]:
     return conn.execute(
         """select role, content, created_at, context_snapshot -> 'actions' as actions from messages
            where conversation_id = %s order by created_at""", (conversation_id,)).fetchall()
+
+
+def _health_extras(conn, today):
+    """Step 2 of the Chattanooga rebuild: heat illness, downhill load, reminders, Cotopaxi."""
+    from app.analysis import shin_load
+    from app.health import heat_illness
+    from app.planning import season
+    from app import today as view
+    sl = shin_load.check(conn, today)
+    return {
+        "heat_illness": {"limits_lowered_5f": heat_illness.lowered(conn, today),
+                         "easy_only_reason": heat_illness.reason_for(conn, today)},
+        "downhill_load_this_week": {k: sl[k] for k in ("miles", "descent_m", "cap_m", "avg_miles", "avg_descent_m")}
+                                   | {"warnings": [f.message for f in sl["flags"]]},
+        "reminders_due_60d": view.reminders(conn, today, days=60),
+        "cotopaxi": season.cotopaxi(conn),
+    }

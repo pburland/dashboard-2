@@ -98,6 +98,7 @@ def run(kind: str = "manual", days: int = 3, morning: bool = False, only: tuple[
                     here = travel.place_for(travel.load(conn), today)
                     out["heat_flags"] = evaluate.heat_checks(conn, today, weather.hourly_forecast(1, here),
                                                              ZoneInfo(here.tz_name))
+                    out["health"] = evaluate.health_checks(conn, today, weather.hourly_forecast(1, here, past_days=1))
                 return out
 
             def rebase_week():

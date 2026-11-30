@@ -144,6 +144,10 @@ def build(conn, today: date, next_days: int = 4, checkin_id: int | None = None) 
             "flags": act_flags.get(a["id"], [])} for a in recent],
         "races": [r | {"days_until": (r["race_date"] - today).days} for r in races],
         "timing_note": timing_note,
+        "reminders": reminders(conn, today),
+        "day_flags": conn.execute(
+            """select kind, severity, message from flags where flag_date = %s and subject_id is null
+               and kind in ('downhill_load', 'shin_load', 'heat_illness') order by kind""", (today,)).fetchall(),
         "pending_checkin": checkins.pending(conn, today, checkin_id),
         "proposals": conn.execute(
             "select id, source, explanation as changes, reason, flags from plan_proposals "
@@ -280,9 +284,17 @@ def efficiency_trend(conn, today: date) -> dict:
     return {"hr": EF_HR, "runs": out}
 
 
+def reminders(conn, today: date, days: int = 14) -> list[dict]:
+    """Open reminders due within ``days`` (overdue ones included)."""
+    return [dict(r) for r in conn.execute(
+        """select id, due_on, kind, title, detail from reminders where done_on is null and due_on <= %s
+           order by due_on""", (today + timedelta(days=days),)).fetchall()]
+
+
 def season(conn, today: date) -> dict:
     """One page: phases, races, tests, the return, checkpoints, calorie blocks, lift checkpoints."""
     from app import checkpoints, strength
+    from app.planning import season as season_mod
     phases = conn.execute("select name, kind, start_date, end_date from phases where end_date >= %s "
                           "order by start_date", (today - timedelta(days=14),)).fetchall()
     races = conn.execute("select name, race_date, distance, priority, status from races "
@@ -301,6 +313,7 @@ def season(conn, today: date) -> dict:
     lifts = [{"lift": label, "date": d, "lb": v} for label, _, pts in strength.lift_checkpoints(conn)
              for d, v in pts if d >= today]
     return {"today": today, "phases": phases, "races": races, "events": events, "return": ret,
+            "cotopaxi": season_mod.cotopaxi(conn), "reminders": reminders(conn, today, days=400),
             "deficit_blocks": blocks, "surplus_blocks": surplus, "checkpoints": cps, "lift_checkpoints": lifts,
             "undecided": "70.3: Puerto Rico (Mar 14) or Texas (Apr 4), undecided; the plan uses Puerto Rico "
                          "until you choose (switching to Texas is one change)"}

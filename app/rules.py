@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-VERSION = "2026-11-23.2"
+VERSION = "2026-11-30.1"
 
 
 @dataclass(frozen=True)
@@ -101,6 +101,23 @@ RULES: tuple[Rule, ...] = (
          "System default; see ACSM (Armstrong 2007), Racinais 2015", "D"),
     Rule("heat_illness_offset_f", 5.0, "°F", "Thresholds drop this much after a heat illness.",
          "System default", "D"),
+    Rule("heat_illness_block_days", 2, "days", "After a heat illness (reported, or hot session + resting HR "
+         "and temperature up next morning): easy only on that day and this many after (48 h).",
+         "System default; ACSM (Armstrong 2007) on return after exertional heat illness is far longer for "
+         "heat stroke, which is a medical matter, not an app flag", "D"),
+    Rule("heat_illness_season_days", 300, "days", "How long the lower heat limits last after a heat illness "
+         "(the rest of the season).", "System default", "D"),
+    # ── shins and downhill ─────────────────────────────────────────────────
+    Rule("downhill_cap_floor_m", 200, "m descent/week", "Weekly running descent is never capped below this.",
+         "System default (downhill running loads the shins eccentrically)", "D"),
+    Rule("downhill_cap_ramp", 0.15, "fraction", "Weekly running descent cap: the last 3 weeks' average plus "
+         "this much (a slowly rising cap).", "System default, mirrors the weekly ramp", "D"),
+    Rule("shin_both_jump", 0.10, "fraction", "Shin-load guardrail: warn when run miles AND descent both rise "
+         "more than this over the last 3 weeks' average in the same week.",
+         "System default; Gabbett 2016 (load spikes), Nielsen 2014 (running volume increases)", "C"),
+    Rule("watch_through", "70.3 recovery", "phase", "The relapse watch stays on through the recovery week "
+         "after the 70.3, then stops (an open health episode turns it back on).",
+         "Patrick, Nov 29 2026", "D"),
     # ── nutrition ──────────────────────────────────────────────────────────
     Rule("ea_deficit_floor", 30, "kcal/kg FFM", "Planned energy availability on a deficit day never below "
          "this (planned, not measured).", "Loucks et al. 2011; Mountjoy et al. 2018 (IOC RED-S)", "B"),

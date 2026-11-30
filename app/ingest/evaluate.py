@@ -123,6 +123,8 @@ def morning_signals(conn, today: date) -> MorningSignals:
 
 
 def heat_checks(conn, today: date, hours: list[heat.HourlyWeather], tz) -> int:
+    from app.health import heat_illness
+    lowered = heat_illness.lowered(conn, today)
     runs = conn.execute(
         """select id, title, planned_start, duration_min, is_long, max_zone from planned_workouts
            where plan_date = %s and sport = 'run' and status = 'planned'""", (today,)).fetchall()
@@ -131,13 +133,35 @@ def heat_checks(conn, today: date, hours: list[heat.HourlyWeather], tz) -> int:
         start = datetime.combine(today, r["planned_start"] or DEFAULT_START, tzinfo=tz)
         kind = "long" if r["is_long"] else ("quality" if r["max_zone"] not in (None, "Z1", "Z2") else "easy")
         try:
-            f = heat.go_no_go(hours, start, r["duration_min"] or 45, kind=kind)
+            f = heat.go_no_go(hours, start, r["duration_min"] or 45, kind=kind, after_heat_illness=lowered)
         except ValueError:
             continue
         if f:
             save_flag(conn, f, today, "planned_workout", r["id"])
             n += 1
     return n
+
+
+def health_checks(conn, today: date, hours: list[heat.HourlyWeather]) -> dict:
+    """Morning: heat illness from last night's signals, and the shin-load guardrail."""
+    from app.analysis import shin_load
+    from app.health import heat_illness
+    out = {"heat_illness": None, "shin": []}
+    try:
+        out["heat_illness"] = heat_illness.detect(conn, today, hours)
+    except Exception as e:                      # a weather gap never blocks the morning
+        out["heat_illness_error"] = f"{type(e).__name__}: {e}"[:200]
+    if out["heat_illness"]:
+        save_flag(conn, Flag("heat_illness", Severity.WARN,
+                             f"Possible heat illness {out['heat_illness']}. Easy only for 48 hours; heat limits "
+                             "are 5°F lower for the rest of the season. Drink, salt, and see a doctor if you "
+                             "feel confused, faint or very unwell.", {}), today, None, None)
+    sl = shin_load.check(conn, today)
+    conn.execute("delete from flags where flag_date = %s and kind in ('downhill_load', 'shin_load')", (today,))
+    for f in sl["flags"]:
+        save_flag(conn, f, today, None, None)
+        out["shin"].append(f.kind)
+    return out
 
 
 # ── conditional long run ─────────────────────────────────────────────────
