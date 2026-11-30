@@ -478,7 +478,7 @@ def api_approval() -> dict:
 
 
 @app.post("/api/approval", dependencies=[Depends(require_admin)])
-def api_approve(week_start: str = Body(..., embed=True)) -> dict:
+def api_approve(week_start: str = Body(..., embed=True), lift_swaps: bool = Body(True, embed=True)) -> dict:
     """Approve a week: snapshot its times, then send it to Garmin and the Training calendar."""
     from datetime import date as _date
     from app import approval, db
@@ -486,7 +486,7 @@ def api_approve(week_start: str = Body(..., embed=True)) -> dict:
     if ws.weekday() != 0:
         raise HTTPException(400, "week_start must be a Monday")
     with db.connect() as conn:
-        return approval.approve(conn, ws, clock.today())
+        return approval.approve(conn, ws, clock.today(), accept_swaps=lift_swaps)
 
 
 @app.post("/api/tests/{test_id}/{choice}", dependencies=[Depends(require_admin)])

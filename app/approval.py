@@ -51,12 +51,29 @@ def preview(conn, ws: date, today: date) -> dict:
                              "label": bt.get("label")})
     a = approved(conn, ws)
     return {"week_start": ws, "approved_at": a and a["approved_at"], "sessions": sessions,
-            "timing_note": plan.get("timing_note")}
+            "timing_note": plan.get("timing_note"), "lift_swaps": lift_swaps(conn, ws)}
 
 
-def approve(conn, ws: date, today: date) -> dict:
-    """Snapshot the times, mark the week approved, and send it to Garmin."""
+def lift_swaps(conn, ws: date) -> list[dict]:
+    """Accessory swaps suggested for the week (lift_coach): stalled lifts, and the slowest
+    movers when a muscle block (a base period) starts that week."""
+    from app import db, lift_coach
+    try:
+        block_start = any(p.kind == "base" and p.start_date == ws for p in db.load_phases(conn))
+        return lift_coach.suggestions(conn, ws, block_start, lift_coach.current_swaps(conn))
+    except Exception:                                   # suggestions never block an approval
+        return []
+
+
+def approve(conn, ws: date, today: date, accept_swaps: bool = True) -> dict:
+    """Snapshot the times, mark the week approved, apply the suggested lift swaps
+    (unless declined), and send it to Garmin."""
     p = preview(conn, ws, today)
+    swapped = []
+    if accept_swaps and p["lift_swaps"]:
+        from app import lift_coach
+        lift_coach.apply_swaps(conn, p["lift_swaps"])
+        swapped = [f"{s['from']} → {s['to']}" for s in p["lift_swaps"]]
     snap = {str(s["id"]): {k: (v.isoformat() if isinstance(v, date) else v) for k, v in s.items() if k != "id"}
             for s in p["sessions"]}
     conn.execute("""insert into plan_approvals (week_start, sessions) values (%s, %s::jsonb)
@@ -69,4 +86,4 @@ def approve(conn, ws: date, today: date) -> dict:
         garmin = garmin_push.sync(conn, today)
     except Exception as e:                       # the approval stands; Garmin retries each morning
         garmin = {"errors": [f"{type(e).__name__}: {e}"[:200]]}
-    return {"week_start": ws, "sessions": len(snap), "garmin": garmin}
+    return {"week_start": ws, "sessions": len(snap), "garmin": garmin, "lift_swaps": swapped}

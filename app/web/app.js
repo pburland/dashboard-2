@@ -144,6 +144,7 @@ function sessionCard(s) {
   if (lines.length) body += `<ol class="steps">${lines.map(l => `<li>${l}</li>`).join('')}</ol>`;
   if (st.exercises) body += `<table class="ex">${st.exercises.map(([n, r, w]) =>
       `<tr><td class="t">${esc(n)}</td><td>${esc(r)}</td><td class="t muted">${esc(w)}</td></tr>`).join('')}</table>`;
+  if (st.coach && s.status !== 'done') body += coachBlock(st.coach);
   if (st.brief) body += `<div class="brief">${esc(st.brief)}</div>`;
   if (s.notes) body += `<div class="note">${esc(s.notes)}</div>`;
   if (s.flags?.length) body += s.flags.map(f => `<div class="flagline"><span class="pill ${f.severity === 'stop' ? 'stop' : 'warn'}">${f.severity === 'stop' ? '✕' : '▲'} ${esc(f.kind.replace(/_/g, ' '))}</span><span>${esc(f.message)}</span></div>`).join('');
@@ -153,6 +154,17 @@ function sessionCard(s) {
   return `<section class="card workout" style="--accent:${color}">
     <div class="label"><span class="kdot" style="background:${color}"></span>Today · ${kname}${done}</div>
     <div class="wk-title">${esc(s.title)}</div>${big ? `<div class="wk-big">${big}</div>` : ''}${body}</section>`;
+}
+
+// ── Lifting coach: a push per lift from last week's Hevy numbers, cues behind a tap ──
+function coachBlock(c) {
+  const lifts = (c.lifts || []).map(l => `<details class="lc">
+      <summary><b>${esc(l.exercise)}</b>${l.last ? ` <span class="muted">· last week ${esc(l.last)}</span>` : ''}
+        <div class="lc-push">${esc(l.push || '')}</div></summary>
+      ${l.why ? `<div class="n4m">Why today's numbers: ${esc(l.why)}</div>` : ''}
+      ${l.cue ? `<div class="n4m">How: ${esc(l.cue)}</div>` : ''}
+      <div class="n4m">Rest: ${esc(l.rest)}</div></details>`).join('');
+  return `<div class="coach ${c.tone === 'calm' ? 'calm' : 'drill'}"><div class="coach-head">${esc(c.header)}</div>${lifts}</div>`;
 }
 
 // ── Swap: ready-made alternatives, checked by the app, one tap to apply ──
@@ -822,12 +834,14 @@ async function loadApproval() {
     (anchor ? anchor : $('today')).insertAdjacentHTML(anchor ? 'afterend' : 'afterbegin', `<section class="card" id="approvalcard"><div class="label">Approve the week of ${esc(fmt(data.week_start, {month: 'short', day: 'numeric'}))}</div>
       <ul class="crit" style="margin:6px 0 10px">${rows}</ul>
       ${data.timing_note ? `<div class="n4m">Times: ${esc(data.timing_note)}</div>` : ''}
+      ${(data.lift_swaps || []).length ? `<div class="n4m"><b>Lift swaps this week</b> (approving makes them):<ul class="crit">${data.lift_swaps.map(x => `<li>${esc(x.from)} → <b>${esc(x.to)}</b>: ${esc(x.reason)}</li>`).join('')}</ul>
+        <label><input type="checkbox" id="keeplifts"> Keep my current lifts instead</label></div>` : ''}
       <button class="primary-btn" id="approvebtn">Approve: send to Garmin + calendar</button>
       <div class="n4m" id="approvemsg">Want changes first? Tell Coach (e.g. "move Thursday's run to Friday"), then approve.</div></section>`);
     $('approvebtn').onclick = async () => {
       $('approvemsg').textContent = 'Sending…';
       try {
-        const r = await post('/api/approval', {week_start: String(data.week_start)}, 120000);
+        const r = await post('/api/approval', {week_start: String(data.week_start), lift_swaps: !$('keeplifts')?.checked}, 120000);
         const g = r.garmin || {};
         $('approvemsg').textContent = `Approved: ${r.sessions} sessions on your Training calendar` +
           (g.skipped ? ` (Garmin: ${g.skipped}).` : g.errors && g.errors.length ? `. Garmin had a problem: ${g.errors[0]}` : ', and runs, rides and swims on your Garmin.');

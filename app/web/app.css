@@ -279,3 +279,13 @@ details.pb .brief{margin:4px 0 2px}
 .swap-opt{background:var(--card2);border:0;border-radius:10px;color:var(--ink);font:inherit;font-size:14px;text-align:left;padding:10px 12px;cursor:pointer}
 .swap-opt small{display:block;margin-top:3px;font-size:11px}
 .warn-t{color:var(--orange)}
+
+/* lifting coach */
+.coach { margin: 10px 0 4px; border-left: 3px solid var(--accent, #c33); padding-left: 10px; }
+.coach.calm { border-left-color: #6a9; }
+.coach-head { font-weight: 600; margin-bottom: 6px; }
+.coach details.lc { padding: 6px 0; border-top: 1px solid rgba(127,127,127,.18); }
+.coach details.lc summary { cursor: pointer; list-style: none; }
+.coach details.lc summary::-webkit-details-marker { display: none; }
+.coach .lc-push { margin-top: 2px; }
+.coach.drill .lc-push { font-weight: 600; }

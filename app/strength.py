@@ -87,6 +87,10 @@ ROUTINE: dict[str, list[Lift]] = {
         Lift("Face Pull", "acc", 3, (12, 20)),
         Lift("Bicep Curl (Dumbbell)", "acc", 3, (8, 12)),
         Lift("Hammer Curl (Dumbbell)", "acc", 3, (10, 15)),
+        # Neck once a week (Patrick, Nov 30 2026): bodyweight until 3 pain-free weeks at 20 reps,
+        # then the weighted version in 2.5 lb steps. Never to failure; not in taper or race weeks.
+        Lift("Lying Neck Curls", "neck", 2, (15, 20), 7.0, bodyweight=True),
+        Lift("Lying Neck Extension", "neck", 2, (15, 20), 7.0, bodyweight=True),
     ],
     "Legs (Thu)": [
         Lift("Squat (Barbell)", "top", 1, 5, 8.0, backoffs=3, backoff_reps=8),
@@ -146,6 +150,8 @@ class Rec:
     note: str = ""
     backoff: tuple[int, int, float] | None = None     # (sets, reps, load)
     bodyweight: bool = False
+    role: str = ""                                    # top / volume / acc / neck
+    last: str = ""                                    # last week from Hevy, e.g. "135 × 5 @ RPE 7"
 
     def line(self) -> str:
         load = ("bodyweight" if self.bodyweight else "a weight you choose") if self.load_lb is None \
@@ -167,10 +173,12 @@ class Plan:
     deload: bool = False
     flags: list[str] = field(default_factory=list)
     trends: dict[str, float] = field(default_factory=dict)
+    best_last_week: set = field(default_factory=set)  # top lifts whose best-ever e1RM came last week
 
     def as_dict(self) -> dict:
         return {"week_start": self.week_start.isoformat(), "phase_kind": self.phase_kind, "deload": self.deload,
                 "flags": self.flags, "trends": {k: round(v, 1) for k, v in self.trends.items()},
+                "best_last_week": sorted(self.best_last_week),
                 "days": {d: [r.__dict__ | {"line": r.line()} for r in rs] for d, rs in self.days.items()}}
 
     def markdown(self) -> str:
@@ -315,15 +323,74 @@ def _acc(lift: Lift, weeks, ws: date, n_sets: int) -> Rec:
     return Rec(lift.exercise, n_sets, rng, work, 8.0, "same weight, one more rep than last week")
 
 
+def _last(weeks, ws: date, role: str) -> str:
+    """Last week's sets in a line, if he did the lift last week."""
+    if not weeks or weeks[-1][0] != ws - timedelta(days=7):
+        return ""
+    sets = weeks[-1][1]
+    rpe = lambda s: f" @ RPE {float(s['rpe']):g}" if s.get("rpe") is not None else ""      # noqa: E731
+    if role == "top":
+        top = max(sets, key=lambda s: (s["weight_lb"] or 0, s["reps"] or 0))
+        return f"{top['weight_lb'] or 0:g} × {top['reps']}{rpe(top)}"
+    w = max((s["weight_lb"] or 0) for s in sets)
+    reps = ", ".join(str(s["reps"]) for s in sets if (s["weight_lb"] or 0) == w)
+    return (f"{w:g} lb: {reps} reps" if w else f"bodyweight: {reps} reps")
+
+
+NECK_STEP_LB = 2.5
+NECK_WEEKS_TO_LOAD = 3
+
+
+def _neck(conn, lift: Lift, ws: date, n_sets: int) -> Rec:
+    """Bodyweight until 3 weeks with every set at 20+ reps, then the weighted version:
+    +2.5 lb once every set reaches 20, back to 15; RPE 7 ceiling."""
+    lo, hi = lift.reps
+    weighted = lift.exercise + " (Weighted)"
+    ww = _sets_by_week(conn, weighted, ws)
+    if ww:
+        sets = ww[-1][1]
+        work = max((s["weight_lb"] or 0) for s in sets)
+        at = [s for s in sets if (s["weight_lb"] or 0) == work]
+        r = Rec(weighted, n_sets, f"{lo}-{hi}", work, 7.0, "same weight, one more rep than last week",
+                role="neck", last=_last(ww, ws, "acc"))
+        if all((s["reps"] or 0) >= hi for s in at):
+            r.load_lb, r.reps, r.note = work + NECK_STEP_LB, str(lo), f"hit {hi} on every set: +{NECK_STEP_LB:g} lb"
+        return r
+    bw = _sets_by_week(conn, lift.exercise, ws)
+    streak = 0
+    for _, sets in reversed(bw[-NECK_WEEKS_TO_LOAD:]):
+        if sets and all((s["reps"] or 0) >= hi for s in sets):
+            streak += 1
+        else:
+            break
+    if streak >= NECK_WEEKS_TO_LOAD:
+        return Rec(weighted, n_sets, str(lo), NECK_STEP_LB, 7.0,
+                   f"{NECK_WEEKS_TO_LOAD} weeks at {hi} reps: graduate to a {NECK_STEP_LB:g} lb plate on a towel",
+                   role="neck", last=_last(bw, ws, "acc"))
+    return Rec(lift.exercise, n_sets, f"{lo}-{hi}", None, 7.0,
+               "bodyweight: add reps up to 20; weight comes after 3 weeks at 20", bodyweight=True,
+               role="neck", last=_last(bw, ws, "acc"))
+
+
 def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False,
-              recovery_week: bool = False) -> Plan:
-    """Weights for the week starting ``ws`` (a Monday)."""
+              recovery_week: bool = False, swaps: dict[str, str] | None = None) -> Plan:
+    """Weights for the week starting ``ws`` (a Monday). ``swaps``: accessory -> its
+    approved replacement (lift_coach)."""
+    from dataclasses import replace
     plan = Plan(ws, phase_kind)
     share = PHASE_SETS.get(phase_kind, 1.0)
     missed = 0
     for day, lifts in ROUTINE.items():
         recs = []
         for lift in lifts:
+            if lift.role == "neck":
+                if phase_kind in ("peak", "race"):
+                    continue
+                recs.append(_neck(conn, lift, ws, max(1, round(lift.sets * share))))
+                continue
+            if swaps and lift.role == "acc" and swaps.get(lift.exercise):
+                alt = swaps[lift.exercise]
+                lift = replace(lift, exercise=alt, bodyweight=alt in ("Chin Up", "Pull Up"))
             weeks = _sets_by_week(conn, lift.exercise, ws)
             n = max(1, round(lift.sets * share)) if lift.role == "acc" or lift.sets > 1 else lift.sets
             if lift.role == "volume":
@@ -336,10 +403,15 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
                     r.backoff = (max(1, round(r.backoff[0] * share)), r.backoff[1], r.backoff[2])
             else:
                 r = _acc(lift, weeks, ws, n)
+            r.role, r.last = lift.role, _last(weeks, ws, lift.role)
             recs.append(r)
             t, _ = _trend(weeks)
             if t and lift.role == "top":
                 plan.trends[lift.exercise] = t
+                bests = [max((e for s in sets if (e := e1rm(s["weight_lb"], s["reps"], s["rpe"]))), default=0)
+                         for _, sets in weeks]
+                if r.last and len(bests) >= 2 and bests[-1] > max(bests[:-1]):
+                    plan.best_last_week.add(lift.exercise)
         plan.days[day] = recs
     if missed >= 2:
         plan.flags.append("Top-set reps missed on two lifts last week.")
@@ -372,13 +444,29 @@ def for_week(conn, ws: date) -> Plan:
         kind = "return"
     target = (conn.execute("select target from goals where name = 'Daily targets'").fetchone() or {}).get("target") or {}
     cutting = nutrition._block(target.get("nutrition_plan"), mid) is not None
-    recovery = kind in ("base", "build") and idx % 4 == 3
-    return recommend(conn, ws, phase_kind=kind, cutting=cutting, recovery_week=recovery)
+    every = rules.value("recovery_every_weeks")              # same cadence as the endurance plan
+    recovery = kind in ("base", "build") and idx % every == every - 1
+    from app import lift_coach
+    return recommend(conn, ws, phase_kind=kind, cutting=cutting, recovery_week=recovery,
+                     swaps=lift_coach.current_swaps(conn))
 
 
 def session_lifts(plan: Plan, title: str) -> list[list[str]]:
     """Rows [exercise, sets x reps, weight] for one planned strength session,
     picked from the week's recommendations by the session's name."""
+    rows = []
+    for r in session_recs(plan, title):
+        load = ("bodyweight" if r.bodyweight else "your choice") if r.load_lb is None else f"{r.load_lb:g} lb"
+        reps = f"{r.sets} × {r.reps}" + (f" @ RPE {r.rpe:g}" if r.rpe else "")
+        rows.append([r.exercise, reps, load])
+        if r.backoff:
+            n, rp, w = r.backoff
+            rows.append(["  back-off", f"{n} × {rp}", f"{w:g} lb"])
+    return rows
+
+
+def session_recs(plan: Plan, title: str) -> list[Rec]:
+    """The week's recommendations that belong to one strength session, by its name."""
     t = (title or "").lower()
     if "bodyweight" in t or "mobility" in t:
         return []
@@ -399,24 +487,18 @@ def session_lifts(plan: Plan, title: str) -> list[list[str]]:
             picks += [r for r in legs if r.exercise == "Squat (Barbell)"]
         if "upper" in t and not picks:
             picks = [r for r in push + pull if r.backoff or r.exercise in ("Overhead Press (Barbell)", "Pull Up")]
-    rows = []
-    seen: set[int] = set()
+    out, seen = [], set()
     for r in picks:
-        if id(r) in seen:
-            continue
-        seen.add(id(r))
-        load = ("bodyweight" if r.bodyweight else "your choice") if r.load_lb is None else f"{r.load_lb:g} lb"
-        reps = f"{r.sets} × {r.reps}" + (f" @ RPE {r.rpe:g}" if r.rpe else "")
-        rows.append([r.exercise, reps, load])
-        if r.backoff:
-            n, rp, w = r.backoff
-            rows.append(["  back-off", f"{n} × {rp}", f"{w:g} lb"])
-    return rows
+        if id(r) not in seen:
+            seen.add(id(r))
+            out.append(r)
+    return out
 
 
 def attach(conn, days: list[dict]) -> None:
     """Fill structure.exercises on planned strength sessions (Today and Plan tabs)."""
     cache: dict[date, Plan] = {}
+    goals = None
     for d in days:
         for s in d.get("sessions") or []:
             if s.get("sport") != "strength" or s.get("suppressed") or s.get("status") == "done":
@@ -427,7 +509,21 @@ def attach(conn, days: list[dict]) -> None:
                 cache[ws] = for_week(conn, ws)
             rows = session_lifts(cache[ws], s.get("title") or "")
             if rows:
-                s["structure"] = dict(s.get("structure") or {}) | {"exercises": rows}
+                from app import lift_coach
+                if goals is None:
+                    goals = lift_checkpoints(conn)
+                coach = lift_coach.card(cache[ws], session_recs(cache[ws], s.get("title") or ""),
+                                        health_ok=_health_ok(conn, day), checkpoints=goals)
+                s["structure"] = dict(s.get("structure") or {}) | {"exercises": rows, "coach": coach}
+
+
+def _health_ok(conn, day: date) -> bool:
+    """False during a health hold or the comeback: the card holds back instead of pushing."""
+    from app import db
+    ep = db.open_episode(conn, day)
+    if not ep:
+        return True
+    return bool(ep.return_ends_on and ep.return_ends_on < day)
 
 
 def lift_checkpoints(conn) -> list[tuple[str, str, list[tuple[date, float]]]]:
