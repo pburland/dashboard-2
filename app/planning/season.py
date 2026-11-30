@@ -111,6 +111,15 @@ T = {
         (None, "Long bike Z2 (shortening)"),
         (None, "Long run (shortening)"),
     ],
+    "reverse_taper": [
+        (None, "Rest"),
+        (None, "Rest"),
+        (None, "Swim easy"),
+        (None, "Rest"),
+        (None, "Bike easy"),
+        (None, "Rest"),
+        (None, "Run easy"),
+    ],
     "transition": [
         (None, "Rest"),
         (None, "Swim easy"),
@@ -136,8 +145,12 @@ _COMMON_FROM_JUN = [
      "Taper week 2 of 3: volume down ~40%. Last heavy lifting early in the week."),
     ("Ironman race week", "race", "2027-09-20", "2027-09-26", "race_week",
      "IRONMAN Chattanooga (A race), Sun Sep 26. Drive down Wed or Thu. Carb-load the last 36-48 h."),
-    ("Transition", "transition", "2027-09-27", "2027-10-24", "transition",
-     "Recovery. Then the off-season strength block (bench 225 / squat 315) with a calorie surplus."),
+    ("Reverse taper", "transition", "2027-09-27", "2027-10-10", "reverse_taper",
+     "Two weeks after Chattanooga: rest first, then short easy sessions only as you feel ready. No intensity, "
+     "no long sessions. Fill in the race debrief."),
+    ("Transition", "transition", "2027-10-11", "2027-10-24", "transition",
+     "Easy, unstructured training. Then the off-season strength block (bench 225 / squat 315) with a calorie "
+     "surplus."),
 ]
 
 _SEASONS = {

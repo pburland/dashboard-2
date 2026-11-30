@@ -145,6 +145,8 @@ def build(conn, today: date, next_days: int = 4, checkin_id: int | None = None) 
         "races": [r | {"days_until": (r["race_date"] - today).days} for r in races],
         "timing_note": timing_note,
         "reminders": reminders(conn, today),
+        "altitude": __import__("app.health.altitude", fromlist=["status"]).status(conn, today),
+        "debrief": __import__("app.planning.race_plan", fromlist=["debrief_due"]).debrief_due(conn, today),
         "day_flags": conn.execute(
             """select kind, severity, message from flags where flag_date = %s and subject_id is null
                and kind in ('downhill_load', 'shin_load', 'heat_illness', 'heat_prep') order by kind""",

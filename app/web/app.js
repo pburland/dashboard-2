@@ -415,7 +415,8 @@ function renderToday(t, cached) {
   const OFF = ['skipped', 'replaced'];
   const sessions = t.sessions.filter(s => !s.suppressed && !OFF.includes(s.status));
   const offLine = t.sessions.filter(s => OFF.includes(s.status)).map(offText).join(' ');
-  let todayHtml = statusLine(t.health, t.phase) + noticesCard(t.day_flags, t.reminders) + checkinCard(t.pending_checkin)
+  let todayHtml = statusLine(t.health, t.phase) + altitudeCard(t.altitude) + debriefCard(t.debrief)
+    + noticesCard(t.day_flags, t.reminders) + checkinCard(t.pending_checkin)
     + (t.proposals || []).map(p => `<section class="card">${proposalCard(p)}</section>`).join('');
   if (!t.health.prescriptions_allowed) {
     todayHtml += `<section class="card hold"><div class="state"><span class="dot"></span>Health hold</div><h2>No workout today.</h2>
@@ -436,7 +437,7 @@ function renderToday(t, cached) {
   todayHtml += gateCard(t.long_run_gate) + recentCard(t.recent_activities);
   if (t.readiness) todayHtml += `<details class="details-card"><summary>Recovery numbers</summary>${readinessCard(t.readiness)}</details>`;
   $('today').innerHTML = todayHtml;
-  wireCheckin(); wireProposals($('today')); wireClearance(); wireReminders();
+  wireCheckin(); wireProposals($('today')); wireClearance(); wireReminders(); wireDebrief();
   if ($('clearopen')) $('clearopen').onclick = () => { $('clearopen').outerHTML = clearanceForm(); wireClearance(); };
   const last = t.last_sync ? new Date(t.last_sync.finished_at).toLocaleString('en-US', {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : 'never';
   $('sync').textContent = (cached ? `Offline · showing data from ${new Date(cached).toLocaleString()}. ` : '') + `Last sync ${last}`;
@@ -490,6 +491,61 @@ function planToggle() {
 }
 function wirePlanToggle() {
   $('plan').querySelectorAll('[data-view]').forEach(b => b.onclick = () => { planView = b.dataset.view; renderPlan(); });
+}
+
+// ── altitude mode (Cotopaxi) and the post-race debrief ─────────────────
+function altitudeCard(a) {
+  if (!a) return '';
+  const rows = (a.readings || []).map(r => `<tr><td class="t">${esc(fmt(r.day, {weekday: 'short', day: 'numeric'}))}</td>
+    <td>${r.resting_hr ?? '–'} bpm${r.rhr_rise != null ? ` (${r.rhr_rise >= 0 ? '+' : ''}${r.rhr_rise})` : ''}</td><td class="t muted">HRV ${r.hrv_ms != null ? Math.round(r.hrv_ms) : '–'}</td></tr>`).join('');
+  return `<section class="card"><div class="label">Altitude mode · ${esc(a.place)} · day ${a.day} of ${a.days}${a.altitude_m ? ` · ${a.altitude_m.toLocaleString('en-US')} m` : ''}</div>
+    <div>${esc(a.advice)}</div>
+    <div class="n4m">No workouts planned here: hikes count as easy training (log them in Garmin). Baseline resting HR ${a.baseline_rhr ?? '–'}, HRV ${a.baseline_hrv ?? '–'}.</div>
+    ${rows ? `<table class="ex">${rows}</table>` : ''}</section>`;
+}
+
+function debriefCard(d) {
+  if (!d) return '';
+  return `<section class="card" id="debrief"><div class="label">${esc(d.race)} debrief</div>
+    ${d.questions.map((q, i) => `<div class="ci-q">${esc(q)}</div><textarea id="db${i}" rows="2" maxlength="2000"></textarea>`).join('')}
+    <button class="primary-btn" id="dbsave">Save debrief</button><div class="n4m" id="dbmsg">Saved to your notes for the coach and the next report.</div></section>`;
+}
+
+function wireDebrief() {
+  if (!$('dbsave')) return;
+  $('dbsave').onclick = async () => {
+    const answers = [0, 1, 2, 3, 4].map(i => $('db' + i).value);
+    try { await post('/api/race/debrief', {answers}, 15000); $('debrief').innerHTML = '<div class="label">Debrief saved</div><div>Thank you. Recover well.</div>'; }
+    catch (e) { $('dbmsg').textContent = e.why || e.message; }
+  };
+}
+
+// ── Chattanooga race card (Season page) ──────────────────────────────────
+async function raceCard() {
+  try {
+    const {data} = await api('/api/race');
+    const p = data.pacing, n = data.nutrition;
+    const leg = (k, label) => p.legs[k] ? `<li><b>${label}</b>${p.legs[k].time ? ` ${esc(p.legs[k].time)}` : ''}: ${esc(p.legs[k].target)}</li>` : '';
+    const extra = [data.rollers?.text, data.heat_strain?.text,
+      data.heat_exposure ? `Heat: ${data.heat_exposure.hot_sessions_14d} hot sessions in 2 weeks${data.heat_exposure.acclimated ? ' (acclimated)' : ''}.` : null].filter(Boolean);
+    return `<section class="card"><div class="label">Chattanooga race plan · provisional</div>
+      <div><b>Pacing.</b> ${esc(p.text)}</div><ul class="crit">${leg('swim', 'Swim')}${leg('bike', 'Bike')}${leg('run', 'Run')}<li><b>Transitions</b> ${esc(p.transitions)}</li></ul>
+      <div><b>Fueling.</b></div><ul class="crit"><li>${esc(n.carb_load)}</li><li>${esc(n.breakfast)}</li><li><b>Bike:</b> ${esc(n.bike)}</li><li><b>Run:</b> ${esc(n.run)}</li>
+        <li><b>Sodium:</b> ${esc(n.sodium)}</li><li><b>Caffeine:</b> ${esc(n.caffeine)}</li>
+        <li><b>Special needs:</b> bike: ${esc(n.special_needs.bike)} Run: ${esc(n.special_needs.run)}</li></ul>
+      <div><b>Wetsuit helper.</b> Water temperature: <input id="wtemp" type="number" step="0.1" style="width:5em" placeholder="${data.water_temp_expected_f ?? 77}">°F
+        <button class="ghost-btn" id="wbtn">Check</button><div class="n4m" id="wout"></div></div>
+      ${extra.length ? `<div class="n4m" style="margin-top:8px">${extra.map(esc).join('<br>')}</div>` : ''}</section>`;
+  } catch (e) { return ''; }
+}
+
+function wireRaceCard() {
+  if (!$('wbtn')) return;
+  $('wbtn').onclick = async () => {
+    const v = $('wtemp').value || $('wtemp').placeholder;
+    try { const {data} = await api('/api/race/wetsuit?temp_f=' + encodeURIComponent(v)); $('wout').textContent = data.text; }
+    catch (e) { $('wout').textContent = e.message; }
+  };
 }
 
 // ── day notices: shin / downhill / heat-illness flags and reminders due soon ──
@@ -550,8 +606,9 @@ async function renderSeason() {
         <span><i style="background:var(--orange)"></i>Build</span><span><i style="background:var(--red)"></i>Peak / race</span></div>
       <div class="n4m">${esc(data.undecided)}</div>
       ${data.cotopaxi ? `<div class="n4m">${esc(data.cotopaxi.verdict ? 'Cotopaxi ' + day(data.cotopaxi.verdict.leave) + '–' + day(data.cotopaxi.verdict.back) + ': ' + data.cotopaxi.verdict.text : data.cotopaxi.rule + ' Add the trip dates to see which works.')}</div>` : ''}</section>
+      ${await raceCard()}
       <section class="card">${list || '<div class="n4m">Nothing scheduled yet.</div>'}</section>`;
-    wirePlanToggle();
+    wirePlanToggle(); wireRaceCard();
   } catch (e) { if (e.auth) return showSignin('Signed out on this device. Paste your token again.'); $('plan').innerHTML = errorCard('Season', e.why || e.message); }
 }
 

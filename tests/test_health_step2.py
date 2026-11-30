@@ -86,8 +86,9 @@ def test_reminders_on_today_and_season(conn):  # noqa: F811
     soon = view.reminders(conn, date(2027, 1, 5))
     assert [r["title"] for r in soon] == ["Doctor's OK for Cotopaxi"]
     titles = [r["title"] for r in view.reminders(conn, date(2026, 12, 1), days=400)]
-    assert titles == ["Doctor's OK for Cotopaxi", "Bike fit", "Pick an open-water swim spot", "Power meter pedals",
-                      "Tri suit", "Swimskin", "Carb-load rehearsal (Thu-Fri)"]
+    assert titles[:6] == ["Doctor's OK for Cotopaxi", "Bike fit", "Pick an open-water swim spot", "Power meter pedals",
+                          "Tri suit", "Swimskin"]
+    assert "Race week: bike check-in and gear bags" in titles                    # race-week checklist (step 4)
     conn.execute("update reminders set done_on = '2027-01-06' where title = 'Doctor''s OK for Cotopaxi'")
     assert view.reminders(conn, date(2027, 1, 7)) == []
     s = view.season(conn, date(2026, 12, 1))

@@ -491,6 +491,37 @@ def api_approve(week_start: str = Body(..., embed=True), lift_swaps: bool = Body
         return approval.approve(conn, ws, clock.today(), accept_swaps=lift_swaps)
 
 
+@app.get("/api/race", dependencies=[Depends(require_admin)])
+def api_race() -> dict:
+    """Chattanooga: pacing model, race nutrition, wetsuit rules, rollers readiness, heat strain."""
+    from app import db
+    from app.planning import race_plan
+    with db.connect() as conn:
+        return race_plan.overview(conn, clock.today())
+
+
+@app.get("/api/race/wetsuit", dependencies=[Depends(require_admin)])
+def api_wetsuit(temp_f: float) -> dict:
+    """Wetsuit helper: water temperature on race morning -> wetsuit, swimskin, or your call."""
+    from app import db
+    from app.planning import race_plan
+    with db.connect() as conn:
+        rules = (race_plan._profile(conn).get("profile") or {}).get("swim", {}).get("wetsuit_rules")
+    return race_plan.wetsuit(temp_f, rules)
+
+
+@app.post("/api/race/debrief", dependencies=[Depends(require_admin)])
+def api_debrief(answers: list[str] = Body(..., embed=True)) -> dict:
+    """Save the 5-question post-race debrief (weekly notes, read by the coach and the report)."""
+    from app import db
+    from app.planning import race_plan
+    try:
+        with db.connect() as conn:
+            return race_plan.save_debrief(conn, clock.today(), [a[:2000] for a in answers[:5]])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/reminders/{rid}/done", dependencies=[Depends(require_admin)])
 def api_reminder_done(rid: int) -> dict:
     """Tick off a reminder (gear bought, doctor seen)."""

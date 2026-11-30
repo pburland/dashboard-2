@@ -54,7 +54,7 @@ def tz_for_now(stops: list[dict], now_utc: datetime) -> str:
 
 
 def load(conn) -> list[dict]:
-    return conn.execute("select start_date, end_date, place, lat, lng, tz_name, sports, note "
+    return conn.execute("select start_date, end_date, place, lat, lng, tz_name, sports, note, mode, altitude_m "
                         "from travel order by start_date").fetchall()
 
 

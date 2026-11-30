@@ -121,7 +121,13 @@ TOOLS = [
                     "(e.g. ['run']); empty means no training (travel days).",
      "input_schema": {"type": "object", "properties": {
          "start_date": {"type": "string"}, "end_date": {"type": "string"}, "place": {"type": "string"},
-         "can_train": {"type": "array", "items": {"type": "string", "enum": ["run", "bike", "swim", "strength"]}}},
+         "can_train": {"type": "array", "items": {"type": "string", "enum": ["run", "bike", "swim", "strength"]}},
+         "mode": {"type": "string", "enum": ["drive", "flight", "other"],
+                  "description": "how he gets there (a long drive or a flight earns an easy day after arriving)"},
+         "tz_name": {"type": "string", "description": "IANA time zone of the place, e.g. America/Guayaquil; "
+                                                     "omit when it's his home time zone"},
+         "altitude_m": {"type": "integer", "description": "altitude of the stop in metres, if high "
+                                                         "(2,500 m+ turns on altitude mode, e.g. Cotopaxi)"}},
          "required": ["start_date", "end_date", "place", "can_train"]}},
     {"name": "save_preference",
      "description": "Remember a lasting preference, e.g. key 'lifting_time' value 'mornings'.",
@@ -338,12 +344,18 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
         s, e = date.fromisoformat(args["start_date"]), date.fromisoformat(args["end_date"])
         home = travel.home()
         try:
-            conn.execute("""insert into travel (start_date, end_date, place, lat, lng, tz_name, sports, note)
-                            values (%s, %s, %s, %s, %s, %s, %s, 'from Pat-GPT')""",
-                         (s, e, args["place"], home.lat, home.lng, home.tz_name, args.get("can_train") or []))
+            tz = args.get("tz_name") or home.tz_name
+            from zoneinfo import ZoneInfo
+            ZoneInfo(tz)                                         # a bad zone name fails here, not later
+            conn.execute("""insert into travel (start_date, end_date, place, lat, lng, tz_name, sports, note,
+                                                mode, altitude_m)
+                            values (%s, %s, %s, %s, %s, %s, %s, 'from Pat-GPT', %s, %s)""",
+                         (s, e, args["place"], home.lat, home.lng, tz, args.get("can_train") or [],
+                          args.get("mode"), args.get("altitude_m")))
         except Exception as ex:
             conn.rollback()
-            return {"saved": False, "error": f"overlaps an existing trip ({type(ex).__name__})"}
+            why = "overlaps an existing trip" if "travel_no_overlap" in str(ex) else str(ex)[:150]
+            return {"saved": False, "error": f"{why} ({type(ex).__name__})"}
         conn.execute("""insert into weekly_notes (week_start, note_date, type, text, source)
                         values (%s, %s, 'travel', %s, 'chat')""",
                      (s - timedelta(days=s.weekday()), s, f"Travel {s:%b %-d}-{e:%b %-d}: {args['place']}"))
@@ -586,4 +598,16 @@ def _health_extras(conn, today):
         "reminders_due_60d": view.reminders(conn, today, days=60),
         "heat_exposure": __import__("app.analysis.heat_exposure", fromlist=["status"]).status(conn, today),
         "cotopaxi": season.cotopaxi(conn),
+        "altitude_mode": __import__("app.health.altitude", fromlist=["status"]).status(conn, today),
+        "travel_fatigue_today": __import__("app.health.travel_fatigue", fromlist=["reason_for"]).reason_for(conn, today),
+        "chattanooga_pacing": _safe(lambda: __import__("app.planning.race_plan", fromlist=["pacing"]).pacing(conn, today)),
+        "rollers_readiness": _safe(lambda: __import__("app.analysis.rollers", fromlist=["score"]).score(conn, today)),
+        "heat_strain": _safe(lambda: __import__("app.analysis.heat_strain", fromlist=["summary"]).summary(conn, today)),
     }
+
+
+def _safe(f):
+    try:
+        return f()
+    except Exception as e:                          # one broken extra never breaks the chat
+        return {"error": f"{type(e).__name__}"}

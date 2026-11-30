@@ -27,8 +27,11 @@ def test_both_versions_tile_the_season_without_gaps():
     assert all(pr[n] == tx[n] for n in pr if pr[n]["start"] >= date(2027, 6, 7))
 
 
-def test_seed_is_the_generated_season():
-    assert season.sql("pr", date(2026, 12, 14)) in SEED.read_text()
+def test_seeds_are_the_generated_season():
+    # Seed 026 wrote the season from Dec 14 2026; seed 029 rewrote its tail (reverse taper).
+    tail = SEED.parent / "029_reverse_taper.sql"
+    assert season.sql("pr", date(2027, 9, 27)) in tail.read_text()
+    assert "('Base 3', 'base', '2026-12-14', '2027-01-24'" in SEED.read_text()
 
 
 def test_muscle_blocks_lift_three_times_and_builds_twice():
@@ -90,3 +93,12 @@ def test_lifting_labels_read_as_intended():
         for st, _ in season.T[name]:
             if st:
                 assert generator.parse_strength(st)[0] == "heavy", st
+
+
+
+@needs_db
+def test_seeded_phases_equal_the_season_code(conn_now):  # noqa: F811
+    rows = conn_now.execute("select name, kind, start_date, end_date from phases where start_date >= '2026-12-14' "
+                            "order by start_date").fetchall()
+    assert [(r["name"], r["kind"], r["start_date"], r["end_date"]) for r in rows] == \
+        [(p["name"], p["kind"], p["start"], p["end"]) for p in season.phases("pr")]

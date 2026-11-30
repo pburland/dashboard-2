@@ -86,8 +86,9 @@ def recent(conn, since: date) -> list[dict]:
 
 def reason_for(conn, d: date) -> str | None:
     """Easy-only reason for day ``d``: a bad/pain check-in, or a heat illness (48 h)."""
-    from app.health import heat_illness
-    return caution_reason(recent(conn, d - timedelta(days=CAUTION_DAYS)), d) or heat_illness.reason_for(conn, d)
+    from app.health import heat_illness, travel_fatigue
+    return (caution_reason(recent(conn, d - timedelta(days=CAUTION_DAYS)), d) or heat_illness.reason_for(conn, d)
+            or travel_fatigue.reason_for(conn, d))
 
 
 # ── submit ───────────────────────────────────────────────────────────────

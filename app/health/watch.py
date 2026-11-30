@@ -153,7 +153,11 @@ def load(conn, today: date) -> Watch:
     Off after the 70.3 recovery week, unless a health episode is open again."""
     from app import db, travel
     from app.config import load_settings
+    from app.health import altitude
     end = ends_on(conn)
+    after_altitude = altitude.watch_extended_to(conn)
+    if end and after_altitude and after_altitude >= today:
+        end = max(end, after_altitude)                       # on alert after Cotopaxi
     if end and today > end:
         ep = db.open_episode(conn, today)
         if not ep or (ep.return_ends_on is not None and ep.return_ends_on < today):   # no hold or return now
@@ -171,6 +175,8 @@ def load(conn, today: date) -> Watch:
     hold = (ep.started_on, ep.return_started_on or today) if ep else None
     days = [today - timedelta(days=i) for i in range(WINDOW_DAYS)]
     lag = jet_lag_days(travel.load(conn), load_settings().tz_name, days)
+    high = altitude.days_at_altitude(conn)                   # altitude moves RHR and HRV like jet lag does
+    lag |= {d for d in days if any(d - timedelta(days=k) in high for k in range(TRAVEL_GRACE_DAYS + 1))}
     return assess(today, rhr={r["day"]: r["resting_hr"] for r in rec},
                   hrv={r["day"]: r["hrv_ms"] for r in rec},
                   runs=[(r["plan_date"], r["decoupling"]) for r in runs],
