@@ -901,6 +901,23 @@ $('calbtn').onclick = async () => {
   }
 };
 
+// ── this week's lifting -> Hevy routines ──────────────────────────────────
+$('hevybtn').onclick = async () => {
+  const show = html => { $('connresult').innerHTML = `<section class="card"><div class="label">Hevy routines</div>${html}</section>`; };
+  show('<div class="muted">Updating your Hevy routines…</div>');
+  try {
+    const r = await post('/api/hevy/push', {}, 60000);
+    if (r.skipped) return show(`<div>${esc(r.skipped)}. Approve the week on Today first.</div>`);
+    const done = [...(r.updated || []), ...(r.created || [])];
+    show(`<p>Week of ${esc(fmt(r.week, {month: 'short', day: 'numeric'}))}: ${done.length ? done.map(esc).join('<br>') : 'nothing to update'}.</p>
+      <p class="muted">Open Hevy → Workout → your routines. They update by themselves each week once you approve it.
+      ${(r.missing_templates || []).length ? `Not in Hevy's exercise list, left out: ${r.missing_templates.map(esc).join(', ')}.` : ''}</p>`);
+  } catch (e) {
+    if (e.auth) return showSignin('Signed out on this device. Paste your token again.');
+    show(`<div class="muted">${esc(e.why || e.message)}</div>`);
+  }
+};
+
 // ── phone: Home Screen widget (Scriptable) + weight from Apple Health (Shortcut) ──
 $('phonebtn').onclick = async () => {
   const show = html => { $('connresult').innerHTML = `<section class="card"><div class="label">Phone</div>${html}</section>`; };

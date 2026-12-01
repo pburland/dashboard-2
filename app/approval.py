@@ -86,4 +86,10 @@ def approve(conn, ws: date, today: date, accept_swaps: bool = True) -> dict:
         garmin = garmin_push.sync(conn, today)
     except Exception as e:                       # the approval stands; Garmin retries each morning
         garmin = {"errors": [f"{type(e).__name__}: {e}"[:200]]}
-    return {"week_start": ws, "sessions": len(snap), "garmin": garmin, "lift_swaps": swapped}
+    hevy = None
+    try:
+        from app.integrations import hevy_push
+        hevy = hevy_push.sync(conn, today)
+    except Exception as e:                       # the approval stands; Hevy retries each morning
+        hevy = {"errors": [f"{type(e).__name__}: {e}"[:200]]}
+    return {"week_start": ws, "sessions": len(snap), "garmin": garmin, "hevy": hevy, "lift_swaps": swapped}

@@ -161,7 +161,7 @@ class Rec:
             s += f" (RPE {self.rpe:g})"
         if self.backoff:
             n, r, w = self.backoff
-            s += f", then {n} × {r} @ {w:g} lb"
+            s += f", then {n} × {r} @ {w:g} lb" if w is not None else f", then {n} × {r} a bit lighter"
         return s + (f". {self.note}" if self.note else "")
 
 
@@ -265,7 +265,9 @@ def _top(lift: Lift, weeks, ws: date, cutting: bool, n_sets: int, flags: list[st
                    f"Re-entry week {re + 1} of {len(REENTRY)}: {int(REENTRY[re] * 100)}% of your last working weight",
                    _backoff(lift, reps, load))
     if t is None:
-        return Rec(lift.exercise, n_sets, str(reps), None, lift.rpe, "No logged sets yet: pick a weight you could lift 2 more times")
+        bo = (lift.backoffs, lift.backoff_reps or reps, None) if lift.backoffs else None
+        return Rec(lift.exercise, n_sets, str(reps), None, lift.rpe,
+                   "No logged sets yet: pick a weight you could lift 2 more times", bo)
     load = t * pct(reps, lift.rpe)
     note = f"trend e1RM {t:.0f} lb"
     last_sets = weeks[-1][1] if weeks else []
@@ -461,7 +463,7 @@ def session_lifts(plan: Plan, title: str) -> list[list[str]]:
         rows.append([r.exercise, reps, load])
         if r.backoff:
             n, rp, w = r.backoff
-            rows.append(["  back-off", f"{n} × {rp}", f"{w:g} lb"])
+            rows.append(["  back-off", f"{n} × {rp}", f"{w:g} lb" if w is not None else "a bit lighter"])
     return rows
 
 

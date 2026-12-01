@@ -58,6 +58,8 @@ def test_audit_key_only_unlocks_the_audit_endpoints(conn, monkeypatch):  # noqa:
     c = TestClient(main.app)
     snap = c.get("/admin/audit/snapshot", headers=k)
     assert snap.status_code == 200 and "coverage_28d" in snap.json() and "rules_version" in snap.json()
+    chatt = next(r for r in snap.json()["race_profiles"] if r["name"] == "IRONMAN Chattanooga")
+    assert len(chatt["checklist"]) == 9 and chatt["profile"]["bike"]["miles"]["verify"] is True
     assert c.post("/admin/audit/reports", headers=k, json={"title": "Dec audit", "summary": "All good.",
                                                            "findings": [], "followups": ["recheck weigh-ins"]}).status_code == 200
     got = c.get("/admin/audit/reports", headers=k).json()

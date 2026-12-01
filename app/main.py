@@ -550,6 +550,18 @@ def phone_widget_js(request: Request) -> Response:
     return Response(js, media_type="text/javascript")
 
 
+@app.post("/api/hevy/push", dependencies=[Depends(require_admin)])
+def api_hevy_push() -> dict:
+    """Write the approved week's lifting into the Hevy routines now."""
+    from app import db
+    from app.integrations import hevy_push
+    try:
+        with db.connect() as conn:
+            return hevy_push.sync(conn, clock.today(), force=True)
+    except Exception as e:
+        raise HTTPException(502, f"Hevy: {type(e).__name__}: {e}"[:300])
+
+
 @app.get("/api/race", dependencies=[Depends(require_admin)])
 def api_race() -> dict:
     """Chattanooga: pacing model, race nutrition, wetsuit rules, rollers readiness, heat strain."""

@@ -4,7 +4,8 @@ A scheduled Claude session audits the code, the data and new research once a
 month. It reaches the app only with the AUDIT KEY, a value derived from
 ADMIN_TOKEN (like the calendar feed key) that unlocks exactly three things:
 
-  GET  /admin/audit/snapshot   data-quality summary: counts, coverage, failures
+  GET  /admin/audit/snapshot   data-quality summary: counts, coverage, failures, and the
+                               race profiles + course checklist (for the course check)
   GET  /admin/audit/reports    its earlier reports (its memory between runs)
   POST /admin/audit/reports    save this month's report
 
@@ -80,6 +81,12 @@ def snapshot(conn, today: date) -> dict:
                                  order by test_date desc limit 10"""),
         "health": many("""select kind, started_on, return_started_on, return_ends_on, closed_on
                           from health_episodes order by started_on desc limit 2"""),
+        # Course check (Patrick, Dec 1 2026): what the app assumes about each upcoming race,
+        # to compare with the official athlete guide. Read-only; changes go in the report.
+        "race_profiles": many("""select r.name, r.race_date, r.status, r.priority, p.profile, p.checklist
+                                 from races r join race_profiles p on p.race_id = r.id
+                                 where r.status in ('planned', 'candidate') and r.race_date >= %s
+                                 order by r.race_date""", today),
     }
 
 

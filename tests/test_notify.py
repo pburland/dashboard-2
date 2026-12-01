@@ -58,8 +58,8 @@ def test_switched_off_kinds_and_duplicates_are_not_queued(conn):
 
 @needs_db
 def test_test_button_ignores_quiet_hours_but_sends_nothing_else(conn):
-    notify.queue(conn, "safety", "Queued alert", "x", dedupe="q")
-    notify.queue(conn, "test", "Test notification", "x")
+    notify.queue(conn, "safety", "Queued alert", "x", dedupe="q", not_before=at(D, 22))
+    notify.queue(conn, "test", "Test notification", "x", not_before=at(D, 22))     # not the real clock
     conn.commit()
     out = notify.dispatch(conn, at(D, 23), only_tests=True)
     assert [m["title"] for m in out] == ["Test notification"]

@@ -21,6 +21,18 @@ def get(path: str, **params) -> dict:
     return r.json()
 
 
+def put(path: str, body: dict) -> dict:
+    r = httpx.put(f"{BASE}{path}", headers=_headers() | {"content-type": "application/json"}, json=body, timeout=30)
+    r.raise_for_status()
+    return r.json() if r.content else {}
+
+
+def post(path: str, body: dict) -> dict:
+    r = httpx.post(f"{BASE}{path}", headers=_headers() | {"content-type": "application/json"}, json=body, timeout=30)
+    r.raise_for_status()
+    return r.json() if r.content else {}
+
+
 def check() -> dict:
     count = get("/workouts/count")
     page = get("/workouts", page=1, pageSize=1)
