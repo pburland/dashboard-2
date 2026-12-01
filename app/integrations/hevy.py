@@ -21,16 +21,24 @@ def get(path: str, **params) -> dict:
     return r.json()
 
 
-def put(path: str, body: dict) -> dict:
-    r = httpx.put(f"{BASE}{path}", headers=_headers() | {"content-type": "application/json"}, json=body, timeout=30)
-    r.raise_for_status()
+class HevyError(RuntimeError):
+    """A refused Hevy write, with Hevy's own reason (its response body)."""
+
+
+def _write(method: str, path: str, body: dict) -> dict:
+    r = httpx.request(method, f"{BASE}{path}", headers=_headers() | {"content-type": "application/json"},
+                      json=body, timeout=30)
+    if r.status_code >= 400:
+        raise HevyError(f"{method} {path.split('/')[1]} -> {r.status_code}: {r.text[:300]}")
     return r.json() if r.content else {}
+
+
+def put(path: str, body: dict) -> dict:
+    return _write("PUT", path, body)
 
 
 def post(path: str, body: dict) -> dict:
-    r = httpx.post(f"{BASE}{path}", headers=_headers() | {"content-type": "application/json"}, json=body, timeout=30)
-    r.raise_for_status()
-    return r.json() if r.content else {}
+    return _write("POST", path, body)
 
 
 def check() -> dict:
