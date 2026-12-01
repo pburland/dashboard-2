@@ -47,75 +47,96 @@ def fingerprint(s: dict) -> str:
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
-YARD = 0.9144
 POOL_YD = {"unitId": 230, "unitKey": "yard", "factor": 91.44}
+SWIM_SPORT = {"sportTypeId": 4, "sportTypeKey": "swimming", "displayOrder": 3}
+STEP = {"warmup": (1, "warmup"), "cooldown": (2, "cooldown"), "interval": (3, "interval"), "rest": (5, "rest")}
+STROKE = {"any": {"strokeTypeId": 1, "strokeTypeKey": "any_stroke", "displayOrder": 1},
+          "free": {"strokeTypeId": 6, "strokeTypeKey": "free", "displayOrder": 6},
+          "none": {"strokeTypeId": 0, "strokeTypeKey": None, "displayOrder": 0}}
+NO_EQUIPMENT = {"equipmentTypeId": 0, "equipmentTypeKey": None, "displayOrder": 0}
 
 
-def _swim_steps(sw: dict) -> list:
-    """The structured swim set as Garmin steps: distance steps (yards), repeats with fixed rest."""
-    from garminconnect.workout import (ExecutableStep, create_cooldown_step, create_distance_interval_step,
-                                       create_interval_step, create_repeat_group, create_warmup_step)
+def _swim_steps(sw: dict, timed_rest: bool = True) -> list[dict]:
+    """The set as Garmin swim steps, in the format of Felipe's real Garmin export:
+    distances in raw pool units (yards) with the yard unit, a stroke type on every
+    step, no pace target (the pace and cue are in each step's description), repeat
+    groups numbered by childStepId. Rests are timed (fixed.rest), or, with
+    ``timed_rest=False``, lap-button rests (press lap when ready) as in his export."""
     order = [0]
 
     def nxt():
         order[0] += 1
         return order[0]
 
-    kind = {"warmup": (1, "warmup", 1), "cooldown": (2, "cooldown", 2)}
+    def step(kind, end, value, unit, stroke, desc, child):
+        sid, key = STEP[kind]
+        return {"type": "ExecutableStepDTO", "stepOrder": nxt(), "stepId": None, "childStepId": child,
+                "description": desc, "stepType": {"stepTypeId": sid, "stepTypeKey": key, "displayOrder": sid},
+                "endCondition": end, "endConditionValue": float(value), "preferredEndConditionUnit": unit,
+                "targetType": None, "strokeType": STROKE[stroke], "equipmentType": NO_EQUIPMENT}
 
-    def one(st: dict):
-        if sw["unit"] == "min":
-            secs = st["minutes"] * 60
-            if st["role"] == "warmup":
-                step = create_warmup_step(secs, nxt())
-            elif st["role"] == "cooldown":
-                step = create_cooldown_step(secs, nxt())
-            else:
-                step = create_interval_step(secs, nxt())
-        else:
-            step = create_distance_interval_step(st["dist"] * YARD, nxt())
-            step.preferredEndConditionUnit = {"unitKey": "yard"}
-            if st["role"] in kind:
-                sid, key, disp = kind[st["role"]]
-                step.stepType = {"stepTypeId": sid, "stepTypeKey": key, "displayOrder": disp}
-        step.description = f"{st['target']}. {st['note']}"[:500]
-        return step
+    DIST = {"conditionTypeId": 3, "conditionTypeKey": "distance", "displayOrder": 3, "displayable": True}
+    TIME = {"conditionTypeId": 2, "conditionTypeKey": "time", "displayOrder": 2, "displayable": True}
+    LAP = {"conditionTypeId": 1, "conditionTypeKey": "lap.button", "displayOrder": 1, "displayable": True}
+    FIXED = {"conditionTypeId": 8, "conditionTypeKey": "fixed.rest", "displayOrder": 8, "displayable": True}
 
-    def rest(secs: int):
-        return ExecutableStep(stepOrder=nxt(), stepType={"stepTypeId": 5, "stepTypeKey": "rest", "displayOrder": 5},
-                              endCondition={"conditionTypeId": 8, "conditionTypeKey": "fixed.rest",
-                                            "displayOrder": 8, "displayable": True},
-                              endConditionValue=float(secs))
+    def rest(secs, desc, child):
+        if secs == "lap" or not timed_rest:
+            return step("rest", LAP, 0, None, "none", desc, child)
+        return step("rest", FIXED, secs, None, "none", desc, child)
 
-    steps = []
+    def work(st, child):
+        kind = st["role"] if st["role"] in ("warmup", "cooldown") else "interval"
+        stroke = "any" if st["role"] in ("warmup", "cooldown", "drill", "kick") or st["zone"] == "any" else "free"
+        desc = f"{st['target']}. {st['cue']}"[:500]
+        if st["unit"] == "min":
+            return step(kind, TIME, st["amount"] * 60, None, stroke, desc, child)
+        return step(kind, DIST, st["amount"], POOL_YD, stroke, desc, child)
+
+    steps, group = [], 0
     for st in sw["sets"]:
-        if st.get("reps", 1) > 1:
-            group_order = nxt()
-            children = [one(st)] + ([rest(st["rest_s"])] if st.get("rest_s") else [])
-            steps.append(create_repeat_group(st["reps"], children, group_order, skip_last_rest_step=True))
+        if st["role"] == "rest":
+            steps.append(rest(st["amount"], st["cue"], None))
+        elif st["reps"] > 1:
+            group += 1
+            g = {"type": "RepeatGroupDTO", "stepId": None, "stepOrder": nxt(), "childStepId": group,
+                 "stepType": {"stepTypeId": 6, "stepTypeKey": "repeat", "displayOrder": 6},
+                 "numberOfIterations": st["reps"], "endConditionValue": float(st["reps"]),
+                 "endCondition": {"conditionTypeId": 7, "conditionTypeKey": "iterations", "displayOrder": 7,
+                                  "displayable": False},
+                 "preferredEndConditionUnit": None, "skipLastRestStep": None, "smartRepeat": False}
+            kids = [work(st, group)]
+            if st.get("rest"):
+                kids.append(rest(st["rest"], None, group))
+            g["workoutSteps"] = kids
+            steps.append(g)
         else:
-            steps.append(one(st))
+            steps.append(work(st, None))
     return steps
 
 
-def _test_steps(sport: str):
-    """Fitness tests split so the app can read them: the run's 30 minutes as 10 + 20
-    (LTHR is the last 20), the bike's 20-minute effort as its own lap."""
-    from garminconnect.workout import create_cooldown_step, create_interval_step, create_recovery_step, create_warmup_step
-    if sport == "run":
-        plan = [(create_warmup_step, 900), (create_interval_step, 600), (create_interval_step, 1200),
-                (create_cooldown_step, 300)]
-    elif sport == "bike":
-        plan = [(create_warmup_step, 1200), (create_interval_step, 300), (create_recovery_step, 600),
-                (create_interval_step, 1200), (create_cooldown_step, 600)]
-    else:
-        return None
-    return [f(secs, i + 1) for i, (f, secs) in enumerate(plan)]
+def swim_workout(s: dict, sw: dict, timed_rest: bool = True) -> dict:
+    """The whole swim workout JSON (Felipe's export format: sport 4, pool at the top level)."""
+    st = s.get("structure") or {}
+    desc = " ".join(x for x in [st.get("brief") or ""] + sw["lines"][:1] + ["(Sent by the training app.)"] if x)
+    out = {"workoutName": f"{PREFIX} {s['plan_date']:%a %b %-d} - {s['title']}"[:250], "description": desc[:1000],
+           "sportType": SWIM_SPORT, "estimatedDurationInSecs": int(round((s.get("duration_min") or 30) * 60)),
+           "workoutSegments": [{"segmentOrder": 1, "sportType": SWIM_SPORT, "poolLength": None,
+                                "poolLengthUnit": None, "workoutSteps": _swim_steps(sw, timed_rest)}]}
+    if sw["unit"] == "yd":
+        out |= {"poolLength": float(sw.get("pool", 25)), "poolLengthUnit": POOL_YD,
+                "estimatedDistanceInMeters": float(sw["total"])}
+    return out
 
 
-def build(s: dict, structured: bool = True) -> dict:
+def build(s: dict, structured: bool = True, timed_rest: bool = True) -> dict:
     """The Garmin workout JSON for one planned session (dict with planned_workouts columns).
     Swims are structured sets (swim_sets); ``structured=False`` is the plain fallback."""
+    if s["sport"] == "swim" and structured:
+        from app.planning import swim_sets
+        sw = swim_sets.for_session(dict(s), swim_sets.current_css())
+        if sw:
+            return swim_workout(s, sw, timed_rest)
     from garminconnect.workout import (CustomHeartRateTarget, CyclingWorkout, RunningWorkout, SwimmingWorkout,
                                        WorkoutSegment, create_cooldown_step, create_interval_step,
                                        create_targeted_interval_step, create_warmup_step)
@@ -127,10 +148,6 @@ def build(s: dict, structured: bool = True) -> dict:
     test = ":test#" in str((s.get("structure") or {}).get("gen_key") or "")
     steps = _test_steps(sport) if test else None
     swim = None
-    if sport == "swim" and structured:
-        from app.planning import swim_sets
-        swim = swim_sets.for_session(dict(s), swim_sets.current_css())
-        steps = _swim_steps(swim) if swim else None
     if steps:
         total = int(sum(st.endConditionValue for st in steps))
     else:
@@ -159,15 +176,10 @@ def build(s: dict, structured: bool = True) -> dict:
         lines = sw["lines"] if sw else lines
     detail = " ".join([st.get("brief") or ""] + lines + ([f"Fuel: {st['fuel']}"] if st.get("fuel") else []))
     notes = s.get("notes") or ""
-    if swim:
-        total = int(round((s.get("duration_min") or 30) * 60))
     w = cls(workoutName=f"{PREFIX} {day:%a %b %-d} - {s['title']}"[:250], estimatedDurationInSecs=total,
             workoutSegments=[WorkoutSegment(segmentOrder=1, sportType=proto.sportType, workoutSteps=steps)],
             description=" ".join(x for x in (detail, notes, "(Sent by the training app.)") if x)[:1000])
-    out = w.to_dict()
-    if swim and swim["unit"] == "yd":
-        out |= {"poolLength": float(swim.get("pool", 25)), "poolLengthUnit": POOL_YD}
-    return out
+    return w.to_dict()
 
 
 def _planned(conn, start: date, end: date) -> list[dict]:
@@ -192,6 +204,8 @@ def sync(conn, today: date, days: int = DAYS, client=None) -> dict:
         return out | {"skipped": f"starts {cfg['from']}"}
     from app.periodization import zones
     zones.refresh(conn)
+    from app.planning import swim_sets
+    swim_sets.load_context(conn)                  # swims pick their workout by training period
     rows = _planned(conn, start, end)
     if cfg.get("approval", True):                 # only weeks Patrick approved (Sunday prompt)
         from app import approval
@@ -224,13 +238,16 @@ def sync(conn, today: date, days: int = DAYS, client=None) -> dict:
             out["removed"] += 1
     for s in todo:
         try:
-            try:
-                made = g.upload_workout(build(s))
-            except Exception as e:
-                if s["sport"] != "swim":
-                    raise
-                log.info("structured swim refused (%s); sending the plain version", e)
-                made = g.upload_workout(build(s, structured=False))   # sets stay in the description
+            made = None
+            tries = [dict(), dict(timed_rest=False), dict(structured=False)] if s["sport"] == "swim" else [dict()]
+            for i, kw in enumerate(tries):
+                try:
+                    made = g.upload_workout(build(s, **kw))
+                    break
+                except Exception as e:                # swims: timed rests -> lap rests -> plain
+                    if i == len(tries) - 1:
+                        raise
+                    log.info("swim upload %s refused (%s); trying the next format", kw or "timed", e)
             wid = int(made["workoutId"])
             g.schedule_workout(wid, s["plan_date"].isoformat())
         except Exception as e:                    # one session failing never blocks the rest
