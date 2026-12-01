@@ -39,8 +39,63 @@ def fingerprint(s: dict) -> str:
         lo, hi, provisional = zones.easy_hr_range(s["sport"])
         if not provisional:                 # tested zones changed -> re-send the workout
             d["hr"] = f"{lo}-{hi}"
+    if s.get("sport") == "swim":                  # the structured set: re-send when it changes
+        from app.planning import swim_sets
+        sw = swim_sets.for_session(dict(s), swim_sets.current_css())
+        d["swim"] = json.dumps(sw["lines"] if sw else None)
     raw = json.dumps(d, sort_keys=True)
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
+
+
+YARD = 0.9144
+POOL_YD = {"unitId": 230, "unitKey": "yard", "factor": 91.44}
+
+
+def _swim_steps(sw: dict) -> list:
+    """The structured swim set as Garmin steps: distance steps (yards), repeats with fixed rest."""
+    from garminconnect.workout import (ExecutableStep, create_cooldown_step, create_distance_interval_step,
+                                       create_interval_step, create_repeat_group, create_warmup_step)
+    order = [0]
+
+    def nxt():
+        order[0] += 1
+        return order[0]
+
+    kind = {"warmup": (1, "warmup", 1), "cooldown": (2, "cooldown", 2)}
+
+    def one(st: dict):
+        if sw["unit"] == "min":
+            secs = st["minutes"] * 60
+            if st["role"] == "warmup":
+                step = create_warmup_step(secs, nxt())
+            elif st["role"] == "cooldown":
+                step = create_cooldown_step(secs, nxt())
+            else:
+                step = create_interval_step(secs, nxt())
+        else:
+            step = create_distance_interval_step(st["dist"] * YARD, nxt())
+            step.preferredEndConditionUnit = {"unitKey": "yard"}
+            if st["role"] in kind:
+                sid, key, disp = kind[st["role"]]
+                step.stepType = {"stepTypeId": sid, "stepTypeKey": key, "displayOrder": disp}
+        step.description = f"{st['target']}. {st['note']}"[:500]
+        return step
+
+    def rest(secs: int):
+        return ExecutableStep(stepOrder=nxt(), stepType={"stepTypeId": 5, "stepTypeKey": "rest", "displayOrder": 5},
+                              endCondition={"conditionTypeId": 8, "conditionTypeKey": "fixed.rest",
+                                            "displayOrder": 8, "displayable": True},
+                              endConditionValue=float(secs))
+
+    steps = []
+    for st in sw["sets"]:
+        if st.get("reps", 1) > 1:
+            group_order = nxt()
+            children = [one(st)] + ([rest(st["rest_s"])] if st.get("rest_s") else [])
+            steps.append(create_repeat_group(st["reps"], children, group_order, skip_last_rest_step=True))
+        else:
+            steps.append(one(st))
+    return steps
 
 
 def _test_steps(sport: str):
@@ -58,8 +113,9 @@ def _test_steps(sport: str):
     return [f(secs, i + 1) for i, (f, secs) in enumerate(plan)]
 
 
-def build(s: dict) -> dict:
-    """The Garmin workout JSON for one planned session (dict with planned_workouts columns)."""
+def build(s: dict, structured: bool = True) -> dict:
+    """The Garmin workout JSON for one planned session (dict with planned_workouts columns).
+    Swims are structured sets (swim_sets); ``structured=False`` is the plain fallback."""
     from garminconnect.workout import (CustomHeartRateTarget, CyclingWorkout, RunningWorkout, SwimmingWorkout,
                                        WorkoutSegment, create_cooldown_step, create_interval_step,
                                        create_targeted_interval_step, create_warmup_step)
@@ -70,6 +126,11 @@ def build(s: dict) -> dict:
     main = max(300, total - warm - cool)
     test = ":test#" in str((s.get("structure") or {}).get("gen_key") or "")
     steps = _test_steps(sport) if test else None
+    swim = None
+    if sport == "swim" and structured:
+        from app.planning import swim_sets
+        swim = swim_sets.for_session(dict(s), swim_sets.current_css())
+        steps = _swim_steps(swim) if swim else None
     if steps:
         total = int(sum(st.endConditionValue for st in steps))
     else:
@@ -91,13 +152,22 @@ def build(s: dict) -> dict:
     proto = cls(workoutName="x", estimatedDurationInSecs=total, workoutSegments=[])
     day = s["plan_date"]
     st = s.get("structure") or {}
-    detail = " ".join([st.get("brief") or ""] + list(st.get("steps") or []) +
-                      ([f"Fuel: {st['fuel']}"] if st.get("fuel") else []))
+    lines = swim["lines"] if swim else list(st.get("steps") or [])
+    if sport == "swim" and not swim:
+        from app.planning import swim_sets
+        sw = swim_sets.for_session(dict(s), swim_sets.current_css())
+        lines = sw["lines"] if sw else lines
+    detail = " ".join([st.get("brief") or ""] + lines + ([f"Fuel: {st['fuel']}"] if st.get("fuel") else []))
     notes = s.get("notes") or ""
+    if swim:
+        total = int(round((s.get("duration_min") or 30) * 60))
     w = cls(workoutName=f"{PREFIX} {day:%a %b %-d} - {s['title']}"[:250], estimatedDurationInSecs=total,
             workoutSegments=[WorkoutSegment(segmentOrder=1, sportType=proto.sportType, workoutSteps=steps)],
             description=" ".join(x for x in (detail, notes, "(Sent by the training app.)") if x)[:1000])
-    return w.to_dict()
+    out = w.to_dict()
+    if swim and swim["unit"] == "yd":
+        out |= {"poolLength": float(swim.get("pool", 25)), "poolLengthUnit": POOL_YD}
+    return out
 
 
 def _planned(conn, start: date, end: date) -> list[dict]:
@@ -154,7 +224,13 @@ def sync(conn, today: date, days: int = DAYS, client=None) -> dict:
             out["removed"] += 1
     for s in todo:
         try:
-            made = g.upload_workout(build(s))
+            try:
+                made = g.upload_workout(build(s))
+            except Exception as e:
+                if s["sport"] != "swim":
+                    raise
+                log.info("structured swim refused (%s); sending the plain version", e)
+                made = g.upload_workout(build(s, structured=False))   # sets stay in the description
             wid = int(made["workoutId"])
             g.schedule_workout(wid, s["plan_date"].isoformat())
         except Exception as e:                    # one session failing never blocks the rest

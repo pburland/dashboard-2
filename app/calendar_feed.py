@@ -71,6 +71,9 @@ def build(conn, today: date, days: int = DAYS) -> str:
         """select id, plan_date, sport, title, duration_min, max_zone, is_long, structure, notes from planned_workouts
            where plan_date between %s and %s and status = 'planned' order by plan_date, id""",
         (today, end)).fetchall() if approval.week_of(r["plan_date"]) in weeks]
+    from app.planning import swim_sets
+    rows = [dict(r) for r in rows]
+    swim_sets.attach(rows, conn)                   # swims carry their structured set
     live = {}
     missing = [r for r in rows if str(r["id"]) not in weeks[approval.week_of(r["plan_date"])]["sessions"]]
     if missing:                                    # changed after approval: work out a time now

@@ -400,7 +400,7 @@ def plan_week(conn, ws: date, *, basis_mi: float, factor: float = 1.0, hist: His
                 drafts.append(Draft(d, "bike", "long" if long_brick else "easy", "Brick: bike", label="brick"))
                 drafts.append(Draft(d, "run", "brick", "Brick: run off the bike", distance_mi=2.0))
             else:
-                drafts.append(Draft(d, sport, k, ""))
+                drafts.append(Draft(d, sport, k, "", label=endurance_label if sport == "swim" else ""))
         if strength_label:
             drafts.append(Draft(d, "strength", "template", f"Strength: {strength_label}", label=strength_label))
     _key_ids(drafts)
@@ -848,6 +848,8 @@ def _finish(x: Draft, returning: bool, prov: bool, place) -> None:
         st = {k: v for k, v in st.items() if v is not None}
     if x.sport == "strength":
         st["heavy_lower"] = x.heavy_lower
+    if x.sport == "swim" and x.label:
+        st["swim_label"] = x.label                  # technique / endurance / race pace: picks the set (swim_sets)
     st["brief"] = brief(x.sport, x.kind, zone=x.zone, distance_mi=x.distance_mi, duration_min=x.duration_min,
                         hr_cap=st.get("hr_avg_max"), walk_over=st.get("walk_if_hr_over"),
                         returning=returning, provisional=prov,

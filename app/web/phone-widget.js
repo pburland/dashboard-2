@@ -1,9 +1,12 @@
 // Training app Home Screen widget for Scriptable (https://scriptable.app).
-// Shows the status light, today's sessions, fuel and the next race. Tap it to open the app.
+// Shows the status light, today's sessions, fuel and the next race. Tapping it opens the
+// dashboard full-screen inside Scriptable (not a browser tab); sign in there once.
 // First run (in the Scriptable app, not the widget): it asks for your phone key once and keeps
 // it in the iPhone Keychain. This file holds no secrets.
 const BASE = "__BASE__";
 const KEY_NAME = "training_phone_key";
+// Tapping the widget re-runs this script in Scriptable with ?open=dashboard.
+const OPEN_URL = "scriptable:///run/" + encodeURIComponent(Script.name()) + "?open=dashboard";
 
 async function phoneKey() {
   if (Keychain.contains(KEY_NAME)) return Keychain.get(KEY_NAME);
@@ -41,7 +44,7 @@ function text(stack, s, size, color, bold) {
 function build(d, family) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
-  w.url = BASE + "/";
+  w.url = OPEN_URL;
   w.setPadding(12, 12, 12, 12);
   const head = w.addStack();
   head.centerAlignContent();
@@ -93,7 +96,7 @@ function line(stack, s, size, bold) {
 
 function buildLock(d, family) {
   const w = new ListWidget();
-  w.url = BASE + "/";
+  w.url = OPEN_URL;
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
   if (family === "accessoryInline") {                  // one line above the clock
     line(w, `${nextSession(d)} · ${shortStatus(d)}`, 12);
@@ -119,20 +122,32 @@ function buildLock(d, family) {
 function errorWidget(msg) {
   if (LOCK.includes(config.widgetFamily)) {
     const w = new ListWidget();
-    w.url = BASE + "/";
+    w.url = OPEN_URL;
     line(w, "Training", 12, true);
     line(w, msg, 10);
     return w;
   }
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
-  w.url = BASE + "/";
+  w.url = OPEN_URL;
   text(w, "Training", 13, Color.white(), true);
   w.addSpacer(4);
   text(w, msg, 11, Color.gray());
   return w;
 }
 
+async function openDashboard() {
+  const wv = new WebView();
+  await wv.loadURL(BASE + "/");
+  await wv.present(true);                              // full screen; "Close" returns to Scriptable
+}
+
+const opening = !config.runsInWidget && typeof args !== "undefined" && args.queryParameters
+  && args.queryParameters.open === "dashboard";
+if (opening) {
+  await openDashboard();
+  Script.complete();
+} else {
 const key = await phoneKey();
 let widget;
 try {
@@ -145,3 +160,4 @@ try {
 if (config.runsInWidget) Script.setWidget(widget);
 else await widget.presentMedium();
 Script.complete();
+}
