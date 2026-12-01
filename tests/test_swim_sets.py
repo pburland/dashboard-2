@@ -41,7 +41,7 @@ def test_period_picks_from_felipes_season_menu(season):
     base_tech = {pick("Easy swim", "Swim technique", date(2026, 12, 14) + __import__("datetime").timedelta(weeks=w), 35)
                  for w in range(6)}
     assert base_tech <= {"E06", "T02", "E07", "E05", "E08"} and len(base_tech) >= 2       # rotates week to week
-    assert pick("Easy swim", "Swim endurance", date(2027, 1, 7), 45) in {"L01", "L04", "L05", "L02", "E10", "E04", "E05"}
+    assert pick("Easy swim", "Swim endurance", date(2027, 1, 7), 50) in {"L01", "L04", "L05", "L02"}
     assert pick("Swim CSS set", "Swim CSS set", date(2027, 6, 7), 40) in {"T01", "T03", "T04"}
     assert pick("Swim CSS set", "Swim CSS set", date(2027, 7, 26), 45) in {"T04", "T05", "T03"}
     assert pick("Easy swim", "Swim endurance", date(2027, 8, 27), 55) in {"L03", "L02"}

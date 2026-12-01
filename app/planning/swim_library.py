@@ -190,8 +190,8 @@ EST = {"easy": 20, "steady": 10, "thr": 5, "css": 0, "fast": -6, "sprint": -10, 
 SLOTS = {
     ("technique", "base"): ["E06", "T02", "E07", "E05", "T02", "E08"],
     ("technique", None): ["E02", "E03", "E01"],
-    ("endurance", "base"): ["L01", "L04", "L05", "L02", "E10", "E04", "E05"],   # E sets when time is short
-    ("endurance", "build"): ["L01", "L02", "L04", "L05", "E10", "E04"],
+    ("endurance", "base"): ["L01", "L04", "L05", "L02"],
+    ("endurance", "build"): ["L01", "L02", "L04", "L05"],
     ("endurance", "peak"): ["L03", "L02"],
     ("endurance", None): ["E04", "E10", "E01"],
     ("css", "base"): ["T02", "T01"],
@@ -237,11 +237,16 @@ def minutes(code: str, css: float | None) -> float:
     return total / 60
 
 
+# When none of a slot's workouts fits the minutes, these stand in before the closest misfit.
+BACKUP = {"endurance": ["E10", "E04", "E05"]}
+
+
 def pick(slot: str, period: str | None, duration_min: float, css: float | None, rotation: int) -> str:
     """The workout for a session: from the period's list, those that fit the minutes
-    (±30%), rotated week by week; the closest fit if none does."""
+    (±30%), rotated week by week; then the slot's backups that fit; else the closest."""
     codes = SLOTS.get((slot, period)) or SLOTS.get((slot, None)) or SLOTS[("easy", None)]
-    fits = [c for c in codes if 0.7 * duration_min <= minutes(c, css) <= 1.3 * duration_min]
-    if fits:
-        return fits[rotation % len(fits)]
+    for pool in (codes, BACKUP.get(slot, [])):
+        fits = [c for c in pool if 0.7 * duration_min <= minutes(c, css) <= 1.3 * duration_min]
+        if fits:
+            return fits[rotation % len(fits)]
     return min(codes, key=lambda c: abs(minutes(c, css) - duration_min))

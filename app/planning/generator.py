@@ -565,6 +565,8 @@ def _size_runs(drafts: list[Draft], target: float, kind: str, hist: History, gat
 
 
 SWIM_MIN = {"return": 25, "base": 35, "build": 45, "peak": 45, "race": 25, "transition": 30}
+# Base endurance swims are long enough for Felipe's long swims L01-L05 (Patrick, Dec 1 2026).
+SWIM_ENDURANCE_BASE_MIN = 50
 BIKE_MIN = {"return": 35, "base": 50, "build": 60, "peak": 60, "race": 35, "transition": 40}
 # Long ride: starts at 75 min, +15 min a building week, up to the phase cap.
 LONG_BIKE_START, LONG_BIKE_STEP = 75, 15
@@ -583,6 +585,8 @@ def _size_other(drafts: list[Draft], kind: str, gate_for, weeks_in: int, recover
         k = "return" if returning else kind
         if x.sport == "swim":
             x.duration_min = SWIM_MIN.get(k, 35)
+            if k == "base" and "endurance" in (x.label or "").lower():
+                x.duration_min = SWIM_ENDURANCE_BASE_MIN
             x.zone = "Z3" if x.kind == "css" else "Z2"
         elif x.sport == "bike":
             if x.kind == "long" and not returning:

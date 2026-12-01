@@ -14,6 +14,8 @@ picking ones that fit the session's minutes:
 Two sets stay the app's own: Friel's 1000 time trial (Patrick's test; the 1000 is
 its own lap so the app reads it) and the open-water sighting session.
 Paces: his T-pace stands in for CSS; until the test, effort words (RPE).
+Pool: 25 yards (Patrick, Dec 1 2026). Base endurance swims are 50 min, so they draw
+Felipe's long swims (L01-L05).
 """
 from __future__ import annotations
 
