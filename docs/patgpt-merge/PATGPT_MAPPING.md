@@ -1,6 +1,6 @@
 # PatGPT → app schema mapping (draft)
 
-**Status:** draft 1, Dec 2 2026. Source: PatGPT's migrations `db/migrations/001`–`021` (36 tables in
+**Status:** draft 2, Dec 2 2026 (Patrick's answers added). Source: PatGPT's migrations `db/migrations/001`–`021` (36 tables in
 `public`). Target: the onboarding brief §4 (tables and after-keys). Target **column** names wait on
 Felipe's `supabase_schema*.sql` and the phase 1 schema (COA-287); until then this maps table to table
 and names the PatGPT columns that carry the data.
@@ -27,8 +27,8 @@ rebuilds it) · **recomputed** (not imported: the app derives it) · **drop** (P
 | `laps` | `laps` | **synced** | |
 | `activity_heat` | — | **recomputed** | Only if heat is ported. |
 | `strength_sets` | `strength_sessions`, `lift_progression` | **synced** | Except `excluded` + `exclude_reason`: manual judgments no sync recreates → **NO HOME** (small; could be weekly notes). |
-| `recovery` | `recovery` (athlete_id, date) | **synced?** | PatGPT's rows are **Oura**; a Garmin re-sync gives different numbers and no temperature. Blocked on gap report C1. |
-| `body_metrics` (weigh-ins) | `weight` (athlete_id, date) | **NO HOME** unless he weighs on Garmin | PatGPT's weights come from Apple Health and manual entry. If the Garmin sync has none, import them. |
+| `recovery` | `recovery` (athlete_id, date) | **synced** (going forward) | Patrick wears Garmin for recovery from Dec 2026 (his decision). PatGPT's rows are **Oura**: whether to import them as history is open. |
+| `body_metrics` (weigh-ins) | `weight` (athlete_id, date) | **import** (history) | PatGPT's weights come from Apple Health and manual entry; no source recreates them. Patrick is getting a Garmin or Withings scale; new weigh-ins sync once it exists. A Withings scale only reaches this app through Garmin Connect (the brief says Withings is not used). |
 | `body_metrics` (DEXA rows: `lean_lb`, `fat_lb`, `bmd`, `detail`) | `body_scans` (athlete_id, date, kind) | **import** | DEXA Sep 18 2026. kind = `dexa`. |
 
 ## Plan
@@ -58,8 +58,8 @@ rebuilds it) · **recomputed** (not imported: the app derives it) · **drop** (P
 | `weekly_notes` | `weekly_notes` | **import** | Same shape (Felipe's). Type `race_debrief` may not exist in the target check constraint. |
 | `check_ins` | `check_ins` | **import** | RPE, felt, pain, heat symptoms. Shape **check**: PatGPT's are post-workout, linked to planned/actual sessions. |
 | `weekly_summaries` | `weekly_summaries` | **recomputed** | Brief: regenerated. |
-| `health_episodes` | — | **NO HOME** | Illness holds (mono, Sep 15 → clearance), exit criteria, return phase. Candidate: `weekly_notes` type `illness` per affected week + a dated `chat_memory` fact. Patrick decides what is imported (gap report C3). |
-| `heat_events` | `weekly_notes` (illness) | **NO HOME** | Likely empty today; check. |
+| `health_episodes` | — | **import, NO HOME yet** | Patrick: import all health history (Dec 2 2026). Illness holds (mono, Sep 15 → clearance), exit criteria, return phase. Candidate home: `weekly_notes` type `illness` per affected week + a dated `chat_memory` fact, or a new table if the health gate is ported. |
+| `heat_events` | `weekly_notes` (illness) | **import, NO HOME yet** | Health history (Patrick: import all). Likely empty today; check. |
 | `travel` | `weekly_notes` (travel) or calendar feed | **NO HOME** | Future trips (Cotopaxi, March 2027; race trips) feed travel fatigue and altitude in PatGPT. |
 | `reminders` | — | **NO HOME** | Dated to-dos (registration, gear, medical). |
 | `flags` | — | **recomputed** | |
@@ -72,6 +72,5 @@ rebuilds it) · **recomputed** (not imported: the app derives it) · **drop** (P
 
 ## Things with no home, in one list
 
-`profile` location and notification switches · `strength_sets` exclusions · Apple Health weigh-ins
-(if not on Garmin) · nutrition plan · `health_episodes` · `heat_events` · `travel` · `reminders` ·
-Oura recovery history.
+`profile` location and notification switches · `strength_sets` exclusions · nutrition plan ·
+`health_episodes` and `heat_events` (to be imported) · `travel` · `reminders` · Oura recovery history.

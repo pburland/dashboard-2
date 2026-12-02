@@ -1,6 +1,6 @@
 # PatGPT gap report (draft)
 
-**Status:** draft 1, Dec 2 2026. Written from PatGPT's code (`pburland/dashboard-2` at `73cda1f`) and
+**Status:** draft 2, Dec 2 2026 (Patrick's answers on recovery and health history added). Written from PatGPT's code (`pburland/dashboard-2` at `73cda1f`) and
 section 3 of the onboarding brief. Felipe's repo has not been read yet, so each "has / differs / lacks"
 compares PatGPT against the brief's one-line description of the app, not against its code. Lines marked
 **check** need a look at Felipe's code before they are final.
@@ -76,8 +76,8 @@ Ordered by how much they protect the athlete, then by effort.
 
 ## C. Conflicts to decide before the import
 
-1. **Recovery source.** The brief says recovery is re-synced from Garmin. Patrick's recovery history and every signal that reads it (CAUTION, relapse watch, heat illness, heat strain) are Oura. Options: add Oura as a per-athlete source, or move Patrick to Garmin recovery and lose the history and the temperature signal. Patrick's call on what he wears; Felipe's on adding a source.
+1. **Recovery source.** *Decided by Patrick, Dec 2 2026:* he wears a Garmin watch for recovery from now on, to fit this app's Garmin sync; he keeps the Oura ring. Still open: whether PatGPT's Oura recovery history is imported as history, and what replaces the ring's temperature signal (PatGPT's heat-illness check uses it).
 2. **Who writes the plan.** PatGPT's rule is "code decides, the model explains". If Felipe's generator lets the model write sessions, the health gate and validator need a place to run before anything is shown. **check** against `scripts/` in Felipe's repo.
-3. **Health records and admin view.** Patrick's health episodes (illness holds, clearance criteria) have no table in the target schema, and admins can view every athlete (D-117). Patrick decides what health history is imported at all.
+3. **Health records.** *Decided by Patrick, Dec 2 2026:* import all of his health history (illness holds, exit criteria, return phases, check-in pain and heat notes). It needs a home in the target schema (see the mapping), and admins can view it (D-117).
 4. **Strength to Hevy or Garmin.** PatGPT writes Hevy routines; this app pushes strength to Garmin. Running both would duplicate.
 5. **Cutover.** PatGPT's Garmin workouts (`garmin_pushed`) and Hevy routines must be removed or handed over on the day this app starts pushing, or Patrick's watch gets two plans.
