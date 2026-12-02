@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-VERSION = "2026-11-30.1"
+VERSION = "2026-12-02.1"
 
 
 @dataclass(frozen=True)
@@ -154,9 +154,11 @@ RULES: tuple[Rule, ...] = (
                             ("Z5a", 0.97, 1.01), ("Z5b", 0.90, 0.97), ("Z5c", 0.00, 0.90)),
          "time per mile as a fraction of threshold pace (fast, slow)",
          "Run pace zones from the LTHR test's threshold pace (Z1 slower than 129%).", FRIEL, "C"),
-    Rule("swim_test", "1000 time trial", "test", "Swim threshold test: an all-out 1000 (yd or m); T-pace per 100 "
-         "= time / 10. Chosen over the 400 + 200 CSS test to match Friel's swim zones and workouts.",
-         f"{FRIEL}", "C", "2026-11-23: was CSS 400 + 200; Patrick's choice"),
+    Rule("swim_test", "400 + 200 CSS", "test", "Swim threshold test: 400 then 200 all-out (5 min rest); CSS per "
+         "100 = (T400 - T200) / 2. Sets every pace in Felipe's swim library (Easy CSS+15-25 s ... Fast CSS-5-8 s). "
+         "The app still reads a Friel 1000 time trial if one is swum.",
+         "Wakayoshi et al. 1992 (critical swim speed); Felipe's Swim Workouts Library (X01)", "C",
+         "2026-12-02: was Friel's 1000 time trial; Patrick's choice with the Happy Valley rebuild"),
     Rule("css_zone_offsets", {"Z1": 10, "Z2": 5, "Z3": 0, "Z4": -3, "Z5": -6}, "s per 100 vs T-pace",
          "PROVISIONAL swim target pace per zone from T-pace (Z3 is T-pace ±2 s), until Friel's swim zone "
          "table is transcribed from the book.", "Coaching convention", "D",

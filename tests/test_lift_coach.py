@@ -37,7 +37,7 @@ def test_card_shows_last_week_and_pushes(conn):  # noqa: F811
                 checkpoints=s.lift_checkpoints(conn))
     assert c["tone"] == "drill" and "working sets" in c["header"]
     b = c["lifts"][0]
-    assert "Last week: 135 × 5 @ RPE 7" in b["push"] and "Checkpoint 160 by Jan 24" in b["push"]
+    assert "Last week: 135 × 5 @ RPE 7" in b["push"] and "Checkpoint 160 by Jan 31" in b["push"]
     assert "best ever" in b["push"] and b["rest"].startswith("3 min") and "Shoulder blades" in b["cue"]
     assert "beat 10 reps" in c["lifts"][1]["push"]
     # A deload or the comeback turns the push into control.

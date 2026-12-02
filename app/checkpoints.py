@@ -1,9 +1,11 @@
-"""Season checkpoints toward the 70.3 (Nov 5 2026 roadmap): what the weekly
-report checks, and the Jan 31 go/no-go for Puerto Rico vs a later 70.3.
+"""Season checkpoints toward the 70.3 (re-derived Dec 2 2026 for Happy Valley, May 23):
+what the weekly report checks at the end of each block. (The Jan 31 Puerto Rico
+go/no-go is gone: the B race is decided.)
 
 Each checkpoint compares the longest sessions in the 4 weeks before the report
 with a target. Swim distance is the longest swim session (Garmin can't tell
 whether it was continuous). Resting HR is the 7-day average vs the baseline.
+Targets are coaching defaults for a hilly 70.3 (56 mi with ~3,400 ft of climbing).
 """
 from __future__ import annotations
 
@@ -15,12 +17,16 @@ YD = 0.9144
 CHECKPOINTS = [
     {"date": date(2026, 12, 20), "name": "Dec 20 checkpoint",
      "targets": {"week_hours": 7.0}},
-    {"date": date(2027, 1, 31), "name": "Jan 31 go/no-go for 70.3 Puerto Rico",
-     "targets": {"long_ride_min": 180, "long_run_mi": 9.0, "swim_yd": 2000},
-     "if_missed": "Consider switching to 70.3 Texas (Apr 4) or Oceanside (Apr 3) for three more weeks of build; "
-                  "check Puerto Rico's transfer policy."},
-    {"date": date(2027, 2, 21), "name": "Feb 21 checkpoint",
-     "targets": {"long_ride_min": 210, "long_run_mi": 11.0, "swim_yd": 2000}},
+    {"date": date(2027, 1, 31), "name": "End of Base 3 (Jan 31)",
+     "targets": {"long_ride_min": 150, "long_run_mi": 9.0, "swim_yd": 2000}},
+    {"date": date(2027, 3, 28), "name": "End of Base 4 (Mar 28)",
+     "targets": {"long_ride_min": 180, "long_run_mi": 10.0, "swim_yd": 2200},
+     "if_missed": "Cotopaxi or the max-strength block may have cost volume: the 70.3 build keeps the climbing "
+                  "work and grows the long ride first; tell Coach if a week was lost."},
+    {"date": date(2027, 4, 25), "name": "Happy Valley readiness (Apr 25)",
+     "targets": {"long_ride_min": 210, "long_run_mi": 11.0, "swim_yd": 2200},
+     "if_missed": "Race it as a B race: pace the climbs conservatively and treat the run as controlled; the "
+                  "season's peak is Chattanooga."},
 ]
 LABELS = {"week_hours": ("best training week", "h"), "long_ride_min": ("longest ride", "min"),
           "long_run_mi": ("longest run", "mi"), "swim_yd": ("longest swim", "yd")}

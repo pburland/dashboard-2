@@ -31,6 +31,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 BUILD_IM = ("Build 1 (Ironman)", "Build 2 (Ironman)")
+HV_PHASES = ("Base 4 (hills)", "Build 1 (70.3)", "Build 2 (70.3)", "70.3 race prep")   # Happy Valley block
+HV_OPEN_WATER = (date(2027, 4, 26), date(2027, 5, 9))      # two wetsuit lake swims before the taper
+HV_RACE = date(2027, 5, 23)
+HV_SIM = date(2027, 5, 8)                    # race-simulation brick (approved timeline)
+CLIMB_ROUTES = "Sugarloaf Mountain or Skyline Drive, or the ROUVY Happy Valley course on the KICKR"
 ROLLERS_PHASES = BUILD_IM + ("Peak (Ironman)",)
 OPEN_WATER_MONTHS = (5, 6, 7, 8, 9)
 REHEARSAL_MONTHS = (6, 7, 8)
@@ -62,13 +67,14 @@ def fuel_line(g: int, sport: str) -> str:
             "every 30-40 min; PH 1000 for sodium. Practice with the race products; note your gut in the check-in.")
 
 
-def _used_this_month(conn, tag: str, d: date, ws: date) -> bool:
-    """Has a session with this library tag already been planned or done this month,
-    in an earlier week? (This week is being re-planned, so it doesn't count.)"""
+def _used_this_month(conn, tag: str, d: date, ws: date, limit: int = 1) -> bool:
+    """Has a session with this library tag already been planned or done this month
+    (``limit`` times), in an earlier week? (This week is being re-planned.)"""
     first = d.replace(day=1)
-    return conn.execute(
-        """select 1 from planned_workouts where structure->>'library' = %s and plan_date >= %s and plan_date < %s
-           and status in ('planned', 'done') limit 1""", (tag, first, ws)).fetchone() is not None
+    n = conn.execute(
+        """select count(*) as n from planned_workouts where structure->>'library' = %s and plan_date >= %s
+           and plan_date < %s and status in ('planned', 'done')""", (tag, first, ws)).fetchone()["n"]
+    return n >= limit
 
 
 def _tag(x, tag: str, title: str, steps: list[str], zone: str | None = None) -> None:
@@ -79,6 +85,10 @@ def _tag(x, tag: str, title: str, steps: list[str], zone: str | None = None) -> 
 
 def pre_size(conn, drafts, ws: date, ph, recovery: bool, week_idx: int) -> None:
     """Kind changes and fixed distances that run sizing must see."""
+    if not recovery and ph.name in HV_PHASES:
+        for x in drafts:
+            if x.sport == "run" and x.kind == "brick" and x.date == HV_SIM:
+                x.distance_mi = 4.0                    # the race-simulation run counts toward the week
     if recovery or ph.name not in ROLLERS_PHASES:
         return
     for x in drafts:
@@ -125,13 +135,27 @@ def _off_week(conn, d: date) -> bool:
 
 
 def post_size(conn, drafts, ws: date, ph, recovery: bool, week_idx: int, stops) -> None:
-    from app import travel
+    try:
+        _post_size(conn, drafts, ws, ph, recovery, week_idx, stops)
+    finally:
+        _fuel(drafts)
+
+
+def _fuel(drafts) -> None:
+    """Gut training: every ride of 90+ min and long run of 75+ min carries the carbs-per-hour target
+    (after the library has set the sessions' final length)."""
     for x in drafts:
-        if x.sport in ("run", "bike") and x.is_long and (g := carbs_per_hour(x.date)):
-            mins = x.duration_min or 0
-            if (x.sport == "bike" and mins >= 90) or (x.sport == "run" and mins >= 75):
-                x.structure["fuel"] = fuel_line(g, x.sport)
+        g = carbs_per_hour(x.date)
+        mins = x.duration_min or 0
+        if g and ((x.sport == "bike" and mins >= 90) or (x.sport == "run" and x.is_long and mins >= 75)):
+            x.structure["fuel"] = fuel_line(g, x.sport)
+
+
+def _post_size(conn, drafts, ws: date, ph, recovery: bool, week_idx: int, stops) -> None:
+    from app import travel
     if recovery:
+        if ph.name in HV_PHASES:
+            _hv_recovery(drafts)
         return
     away = {x.date: travel.place_for(stops, x.date).away for x in drafts}
     sats = [x for x in drafts if x.date.weekday() == 5 and x.sport == "bike" and x.label == "brick"]
@@ -148,16 +172,128 @@ def post_size(conn, drafts, ws: date, ph, recovery: bool, week_idx: int, stops) 
                  ["Hilly route: put 2 solid climbs in the last third, like Barton Avenue late in the race.",
                   "Easy effort everywhere else; walk the steepest bits if HR runs away.",
                   "Run the downhills relaxed and short-striding (the downhill load counts toward your shin cap)."])
-        elif (x.sport == "swim" and x.kind == "easy" and x.date.month in OPEN_WATER_MONTHS and x.date.weekday() in (3, 4)
-              and not away[x.date] and not _used_this_month(conn, "open_water", x.date, ws)):
+        elif (x.sport == "swim" and x.kind == "easy" and x.date.weekday() in (3, 4) and not away[x.date]
+              and (x.date.month in OPEN_WATER_MONTHS or HV_OPEN_WATER[0] <= x.date <= HV_OPEN_WATER[1])
+              and _open_water_ok(conn, x.date, ws)):
             spot = _pref(conn, "open_water_spot")
             x.kind = "open_water"
             _tag(x, "open_water", "Open-water swim (sighting)",
                  [f"Where: {spot}." if spot else "Where: pick your spot (tell Coach, e.g. \"open water at Lake Anna\").",
                   "Never alone: a buddy, a lifeguarded beach or a group swim, and a bright buoy.",
                   "Sight every 6-8 strokes; practise a few deep-water starts and swimming straight to a buoy.",
-                  "Wear what you'll race in (swimskin or wetsuit) to test fit and chafing."])
+                  "Wear what you'll race in (swimskin or wetsuit) to test fit and chafing."]
+                 + (["Wetsuit: early-May water is ~60-65°F. Get used to the cold start before Happy Valley."]
+                    if x.date < HV_RACE else []))
     _bricks_and_rehearsals(conn, drafts, ws, ph)
+    if ph.name in HV_PHASES:
+        _happy_valley(conn, drafts, ws, ph, week_idx, away)
+
+
+def _hv_recovery(drafts) -> None:
+    """Recovery week in the Happy Valley block: the climbing ride stays, short and lighter."""
+    for x in drafts:
+        label = (x.label or "").lower()
+        if x.sport == "bike" and ("torque" in label or "climbing intervals" in label):
+            x.kind, x.duration_min = "climb", 50
+            _tag(x, "climb", "Short climbs (recovery week)", [
+                "15 min easy to warm up.",
+                f"3 × 5 min seated at {_power(0.76, 0.82)}, easy spin between: keep the feel, not the fatigue.",
+                "Easy to finish. Recovery week: nothing should feel hard."], zone="Z3")
+
+
+def _open_water_ok(conn, d: date, ws: date) -> bool:
+    """Once a month; before Happy Valley, two wetsuit swims in Apr 26 - May 13 (approved Dec 2 2026),
+    one a week, and none in the race's last 10 days."""
+    lo, hi = HV_OPEN_WATER
+    if lo <= d <= hi:
+        n = conn.execute("""select count(*) as n from planned_workouts where structure->>'library' = 'open_water'
+                            and plan_date between %s and %s and plan_date < %s and status in ('planned', 'done')""",
+                         (lo, hi, ws)).fetchone()["n"]
+        return n < 2
+    if hi < d <= HV_RACE + timedelta(days=7):
+        return False                                   # taper, race week, recovery
+    return not _used_this_month(conn, "open_water", d, ws)
+
+
+def _ftp() -> float | None:
+    from app.periodization import zones
+    return ((zones.current().get("bike_ftp") or {}).get("result") or {}).get("ftp_w")
+
+
+def _power(lo: float, hi: float) -> str:
+    """A power range: watts once the FTP test is in, else % of FTP."""
+    ftp = _ftp()
+    if ftp:
+        return f"{round(ftp * lo)}-{round(ftp * hi)} W ({round(lo * 100)}-{round(hi * 100)}% FTP)"
+    return f"{round(lo * 100)}-{round(hi * 100)}% of FTP"
+
+
+def _bike_cap() -> str:
+    from app.periodization import zones
+    lthr = zones.bike_lthr()
+    return f"heart rate never above {lthr}" if lthr else "heart rate as a ceiling once the bike test is in"
+
+
+def _happy_valley(conn, drafts, ws: date, ph, week_idx: int, away) -> None:
+    """Climbing work for Happy Valley (~3,400 ft; Centre Hall ~3 mi at ~5%, pitches 7-9%).
+    Power first (KICKR indoors; pedals by Feb 15 outdoors), heart rate as the ceiling."""
+    for x in drafts:
+        label = (x.label or "").lower()
+        if x.sport == "bike" and "torque" in label:
+            n = min(6, 4 + week_idx // 2)
+            x.kind, x.duration_min = "climb", max(x.duration_min or 60, 70)
+            _tag(x, "climb", "Torque climbs (low cadence)", [
+                "15 min easy to warm up.",
+                f"{n} × 6-8 min seated at 55-65 rpm, {_power(0.76, 0.85)}: big gear, smooth pedal stroke, still "
+                "upper body. 4 min easy spin between.",
+                f"Where: {CLIMB_ROUTES} (KICKR: set the gear or ERG to the power; outdoors, a steady climb).",
+                f"Stop a rep if your knees complain or the cadence falls apart; {_bike_cap()}.",
+                "10 min easy to finish."], zone="Z3")
+        elif x.sport == "bike" and "climbing intervals" in label:
+            x.kind = "climb"
+            if ph.name in ("Build 2 (70.3)", "70.3 race prep"):
+                x.duration_min = max(x.duration_min or 60, 90)
+                _tag(x, "climb", "Centre Hall repeats", [
+                    "20 min easy to warm up, with 3 × 1 min building.",
+                    f"3 × 15 min at race-climb effort, {_power(0.85, 0.90)}, {_bike_cap()}: the Centre Hall "
+                    "climb (~3 mi at ~5%). Seated, then stand for 20 s on the steep pitches.",
+                    "5 min easy between. On ROUVY, ride the Happy Valley course's Centre Hall segment.",
+                    "Over the top, keep pedalling easy for a minute before you push again: that's the race habit.",
+                    "10 min easy to finish."], zone="Z4")
+            else:
+                n = min(6, 4 + week_idx)
+                x.duration_min = max(x.duration_min or 60, 80)
+                _tag(x, "climb", "Climbing intervals", [
+                    "15 min easy to warm up.",
+                    f"{n} × 8-10 min seated climbing at {_power(0.88, 0.95)}, {_bike_cap()}; 4 min easy between.",
+                    f"Where: {CLIMB_ROUTES}.",
+                    "Cadence 70-80 rpm; shift early on steep pitches rather than grinding.",
+                    "10 min easy to finish."], zone="Z4")
+        elif x.sport == "bike" and x.kind == "long" and ("hilly" in label or x.label == "brick"):
+            sim = x.date == HV_SIM
+            if sim:
+                x.duration_min = max(x.duration_min or 0, 180)
+                _tag(x, "race_sim_703", "Happy Valley race simulation ride", [
+                    "The whole 56-mi course on ROUVY (or a hilly route with ~3,400 ft of climbing outdoors).",
+                    f"Race plan: flats {_power(0.72, 0.78)}, climbs {_power(0.85, 0.90)}, {_bike_cap()}; easy over "
+                    "the tops, recover on descents.",
+                    f"Race fueling: {carbs_per_hour(x.date)} g carbs/hour, PH 1000 for sodium, race breakfast 3 h before.",
+                    "Afterwards note what you ate, how your gut felt and your heart rate on the last climb."])
+            else:
+                _tag(x, "hilly_ride", "Long ride (hilly)", [
+                    f"Hilly route: {CLIMB_ROUTES}.",
+                    f"Climbs steady at {_power(0.75, 0.85)}, {_bike_cap()}; Z2 everywhere else.",
+                    "Practise the race habits: shift early, stay seated on long climbs, eat every 20-30 min."])
+        elif x.sport == "run" and x.kind == "brick":
+            if x.date == HV_SIM:
+                _tag(x, "race_sim_703", "Brick: race-pace run off the bike", [
+                    "30-45 min off the bike on a rolling route, at your planned 70.3 run effort, heart rate capped.",
+                    "Keep fueling: a gel every 20-25 min."])
+            else:
+                _tag(x, "hilly_brick", "Brick: run off the bike (one hill)", [
+                    "Straight off the bike: settle for 5 min, then one hill in the middle; the State College run "
+                    "is rolling with little shade.",
+                    "Easy effort, heart rate capped; the point is running well on climbing legs."])
 
 
 def _rollers(x, ph, week_idx: int) -> None:

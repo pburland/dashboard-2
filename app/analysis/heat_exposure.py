@@ -57,11 +57,17 @@ def status(conn, today: date) -> dict:
             "acclimated": len(rows) >= ACCLIMATED_SESSIONS}
 
 
-def sauna_advice(conn, today: date, race_date: date | None) -> str | None:
-    """In the 21 days before the A race, if not acclimated: suggest passive heat."""
-    if not race_date or not (0 < (race_date - today).days <= 21):
+def sauna_advice(conn, today: date, race_date: date | None, always: bool = False, days: int = 21) -> str | None:
+    """In the ``days`` before a race: passive heat if not acclimated (Chattanooga, 21 days), or
+    regardless with ``always`` (Happy Valley: the last 14 days, Patrick's choice Dec 2 2026)."""
+    if not race_date or not (0 < (race_date - today).days <= days):
         return None
     s = status(conn, today)
+    if always:
+        if (race_date - today).days <= 2:
+            return None                                # rest the last 2 days
+        return ("Heat prep for race day: sauna or a hot bath (~40°C) for 20-30 min after easy sessions, 3-4 times "
+                "this week. Drink and salt after; skip it if you feel unwell, and stop 2 days before the race.")
     if s["acclimated"]:
         return None
     return (f"Only {s['hot_sessions_14d']} hot sessions in the last 2 weeks: Chattanooga may be hot. Add sauna or a "

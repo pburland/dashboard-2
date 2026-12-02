@@ -126,8 +126,8 @@ def build(title: str, duration_min: float | None, css: float | None = None, labe
     mins = max(15, duration_min or 30)
     if v == "open_water":
         out = _open_water(mins, css)
-    elif v == "test":
-        out = _test(css)
+    elif v == "test":                                # 400/200 CSS test (Dec 2 2026); Friel 1000 if titled so
+        out = _test(css) if "1000" in title else _from_library("X01", css)
     else:
         rotation = day.toordinal() // 7 if day else 0          # the next workout in the list each week
         out = _from_library(lib.pick(v, _period(day), mins, css, rotation), css)

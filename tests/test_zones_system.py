@@ -122,5 +122,5 @@ def test_manual_entry_and_retest_reminder(conn):
 @needs_db
 def test_tests_sit_after_the_return(conn):
     rows = {r["sport"]: r["event_date"] for r in conn.execute(
-        "select sport, event_date from plan_events where kind = 'test'").fetchall()}
+        "select sport, event_date from plan_events where kind = 'test' and event_date < '2027-01-01'").fetchall()}
     assert rows == {"run": date(2026, 12, 19), "swim": date(2026, 12, 18), "bike": date(2026, 12, 16)}

@@ -322,5 +322,4 @@ def season(conn, today: date) -> dict:
     return {"today": today, "phases": phases, "races": races, "events": events, "return": ret,
             "cotopaxi": season_mod.cotopaxi(conn), "reminders": reminders(conn, today, days=400),
             "deficit_blocks": blocks, "surplus_blocks": surplus, "checkpoints": cps, "lift_checkpoints": lifts,
-            "undecided": "70.3: Puerto Rico (Mar 14) or Texas (Apr 4), undecided; the plan uses Puerto Rico "
-                         "until you choose (switching to Texas is one change)"}
+            "undecided": None}

@@ -18,7 +18,9 @@ PURPOSE = {
     ("bike", "rollers"): "Chattanooga's bike is rolling: this teaches you to crest climbs near threshold and "
                          "recover on the move.",
     ("run", "hills"): "Barton Avenue prep: strength on a steep climb, twice on race day, late in the marathon.",
-    ("swim", "open_water"): "River swim prep: sighting, open-water starts and race-kit practice.",
+    ("swim", "open_water"): "Open-water prep: sighting, open-water starts and race-kit practice.",
+    ("bike", "climb"): "Happy Valley's bike climbs ~3,400 ft, with Centre Hall (~3 mi at ~5%): this builds "
+                       "the strength to climb steadily and the pacing to save your legs for the run.",
     ("run", "test"): "Fitness test: sets your heart-rate zones from your own data.",
     ("swim", "test"): "Fitness test: sets your swim threshold pace.",
     ("bike", "test"): "Fitness test: sets your bike training zones.",

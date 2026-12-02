@@ -45,7 +45,8 @@ def test_altitude_mode_and_return(conn):  # noqa: F811
     assert travel_fatigue.reason_for(conn, date(2027, 4, 7)) is None
     assert altitude.watch_extended_to(conn) == date(2027, 4, 15)
     from app.planning import season
-    assert season.cotopaxi(conn)["verdict"]["pr"] is True and season.cotopaxi(conn)["verdict"]["texas"] is False
+    v = season.cotopaxi(conn)["verdict"]
+    assert v["resume"] == date(2027, 4, 7) and v["weeks_before_70_3"] == 6 and "Happy Valley" in v["text"]
 
 
 @needs_db

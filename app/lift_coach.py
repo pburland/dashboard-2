@@ -194,6 +194,9 @@ def card(plan, recs: list, *, health_ok: bool = True, checkpoints: list | None =
             "block." if calm_mode else
             f"{hard} working sets. Phone down, rest timer on, log an RPE on every working set: no RPE, no "
             f"progress next week. Accessories: 2-3 s on the way down, last set 1-2 reps from failure.")
+    if plan.mode == "max" and not calm_mode:
+        head = ("MAX-STRENGTH BLOCK: heavy and few. Full 3-minute rests on the big lifts, every rep crisp, stop "
+                "at the RPE. " + head)
     return {"tone": "calm" if calm_mode else "drill", "header": head, "lifts": lifts}
 
 

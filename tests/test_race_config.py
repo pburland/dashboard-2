@@ -18,10 +18,20 @@ def test_chattanooga_is_the_a_race_and_lake_placid_is_archived(conn_now):  # noq
     names = {r["name"]: r for r in db.races(conn_now)}
     assert "IRONMAN Lake Placid" not in names                      # superseded: out of planning
     assert names["IRONMAN Chattanooga"]["race_date"] == date(2027, 9, 26)
-    assert names["IRONMAN 70.3 Texas"]["status"] == "candidate"
-    # The block builds to the next planned A/B race; a candidate is never planned to.
-    assert generator._a_race(conn_now, date(2026, 12, 1))["name"] == "IRONMAN 70.3 Puerto Rico"
-    assert generator._a_race(conn_now, date(2027, 3, 20))["name"] == "IRONMAN Chattanooga"
+    # Dec 2 2026: the B race is Happy Valley; Puerto Rico and Texas are archived, never planned to.
+    assert "IRONMAN 70.3 Texas" not in names and "IRONMAN 70.3 Puerto Rico" not in names
+    arch = {r["name"]: r["status"] for r in conn_now.execute("select name, status from races").fetchall()}
+    assert arch["IRONMAN 70.3 Texas"] == arch["IRONMAN 70.3 Puerto Rico"] == "superseded"
+    hv = names["IRONMAN 70.3 Pennsylvania Happy Valley"]
+    assert hv["race_date"] == date(2027, 5, 23) and hv["priority"] == 2
+    assert generator._a_race(conn_now, date(2026, 12, 1))["name"] == "IRONMAN 70.3 Pennsylvania Happy Valley"
+    assert generator._a_race(conn_now, date(2027, 5, 24))["name"] == "IRONMAN Chattanooga"
+    hp = conn_now.execute("""select p.profile, p.checklist from race_profiles p join races r on r.id = p.race_id
+                             where r.name = 'IRONMAN 70.3 Pennsylvania Happy Valley'""").fetchone()
+    assert hp["profile"]["bike"]["elevation_m"] == {**hp["profile"]["bike"]["elevation_m"], "low": 864, "high": 1097,
+                                                    "verify": True}
+    assert hp["profile"]["run"]["finish"]["verify"] is True and hp["profile"]["swim"]["current"].startswith("none")
+    assert len(hp["checklist"]) == 12 and [c["status"] for c in hp["checklist"]].count("verified") == 1
     prof = conn_now.execute("""select p.profile, p.checklist from race_profiles p join races r on r.id = p.race_id
                                where r.name = 'IRONMAN Chattanooga'""").fetchone()
     bike = prof["profile"]["bike"]

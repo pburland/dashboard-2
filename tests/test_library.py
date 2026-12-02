@@ -52,7 +52,8 @@ def test_monthly_sessions(summer):
     hilly = _tagged(summer, "hilly_long")
     assert len({r["plan_date"].month for r in hilly}) == len(hilly)            # once a month
     reh = [r for r in _tagged(summer, "rehearsal") if r["sport"] == "bike"]
-    assert [r["plan_date"] for r in reh] == [date(2027, 6, 19), date(2027, 7, 31), date(2027, 8, 28)]
+    # Late June; July falls back to Jul 24 because Jul 31 is in a recovery week.
+    assert [r["plan_date"] for r in reh] == [date(2027, 6, 26), date(2027, 7, 24), date(2027, 8, 28)]
     assert [r["duration_min"] >= 240 for r in reh] == [False, True, True]          # Jul + Aug: simulations
     sim_runs = [r for r in _tagged(summer, "rehearsal") if r["sport"] == "run"]
     assert [r["distance_mi"] for r in sim_runs][1:] == [5.0, 5.0]

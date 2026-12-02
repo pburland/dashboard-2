@@ -61,7 +61,8 @@ MIN_WEEK_MI = 6.0
 STRENGTH_PER_WEEK = {"prep": 3, "base": 3, "build": 2, "peak": 1, "race": 0, "transition": 1, "return": 3}
 KEY_KINDS = {("run", "long"), ("run", "tempo"), ("run", "race_pace"), ("bike", "long"),
              ("bike", "threshold"), ("swim", "css"), ("run", "test"), ("bike", "test"), ("swim", "test"),
-             ("bike", "rollers"), ("run", "hills")}          # Chattanooga library (app/planning/library.py)
+             ("bike", "rollers"), ("run", "hills"),          # Chattanooga library (app/planning/library.py)
+             ("bike", "climb")}                              # Happy Valley climbing sessions
 RELAX_ATTEMPTS = 3
 
 
@@ -400,7 +401,7 @@ def plan_week(conn, ws: date, *, basis_mi: float, factor: float = 1.0, hist: His
                 drafts.append(Draft(d, "bike", "long" if long_brick else "easy", "Brick: bike", label="brick"))
                 drafts.append(Draft(d, "run", "brick", "Brick: run off the bike", distance_mi=2.0))
             else:
-                drafts.append(Draft(d, sport, k, "", label=endurance_label if sport == "swim" else ""))
+                drafts.append(Draft(d, sport, k, "", label=endurance_label if sport in ("swim", "bike") else ""))
         if strength_label:
             drafts.append(Draft(d, "strength", "template", f"Strength: {strength_label}", label=strength_label))
     _key_ids(drafts)
@@ -621,7 +622,7 @@ def _allowed(x: Draft, d: date, gate_for, stops) -> bool:
     if not place.away:
         return True
     ok = set(place.sports or ())
-    return x.sport in ok or (x.sport == "strength" and bool(ok))
+    return x.sport in ok or (x.sport == "strength" and bool(ok)) or x.sport == "race"     # a race trip keeps its race
 
 
 def _place(drafts: list[Draft], ws: date, today: date, gate_for, cal: Calendar, stops,
@@ -826,7 +827,7 @@ TITLES = {
     ("swim", "easy"): "Easy swim", ("swim", "css"): "Swim CSS set",
     ("bike", "easy"): "Easy ride (Z2)", ("bike", "long"): "Long ride", ("bike", "threshold"): "Bike threshold",
     ("bike", "rollers"): "Rollers ride", ("run", "hills"): "Hill repeats (Barton Avenue)",
-    ("swim", "open_water"): "Open-water swim (sighting)",
+    ("swim", "open_water"): "Open-water swim (sighting)", ("bike", "climb"): "Climbing ride",
 }
 
 

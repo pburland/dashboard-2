@@ -66,9 +66,9 @@ def test_downhill_cap_and_shin_guardrail(conn):  # noqa: F811
 
 @needs_db
 def test_watch_ends_after_the_70_3_recovery_week(conn):  # noqa: F811
-    assert watch.ends_on(conn) == date(2027, 3, 21)
+    assert watch.ends_on(conn) == date(2027, 5, 30)             # through the Happy Valley recovery week
     conn.execute("update health_episodes set closed_on = '2026-12-20' where closed_on is null")
-    assert watch.load(conn, date(2027, 4, 1)).notes == ()
+    assert watch.load(conn, date(2027, 6, 1)).notes == ()
 
 
 def test_cotopaxi_rule():
@@ -84,15 +84,16 @@ def test_cotopaxi_rule():
 def test_reminders_on_today_and_season(conn):  # noqa: F811
     from app import today as view
     soon = view.reminders(conn, date(2027, 1, 5))
-    assert [r["title"] for r in soon] == ["Doctor's OK for Cotopaxi"]
+    assert "Doctor's OK for Cotopaxi" in [r["title"] for r in soon]
+    assert "Happy Valley: register" in [r["title"] for r in soon]
     titles = [r["title"] for r in view.reminders(conn, date(2026, 12, 1), days=400)]
-    assert titles[:6] == ["Doctor's OK for Cotopaxi", "Bike fit", "Pick an open-water swim spot", "Power meter pedals",
-                          "Tri suit", "Swimskin"]
+    assert {"Doctor's OK for Cotopaxi", "Bike fit", "Pick an open-water swim spot", "Power meter pedals",
+            "Tri suit", "Swimskin"} <= set(titles)
     assert "Race week: bike check-in and gear bags" in titles                    # race-week checklist (step 4)
     conn.execute("update reminders set done_on = '2027-01-06' where title = 'Doctor''s OK for Cotopaxi'")
-    assert view.reminders(conn, date(2027, 1, 7)) == []
+    assert "Doctor's OK for Cotopaxi" not in [r["title"] for r in view.reminders(conn, date(2027, 1, 7))]
     s = view.season(conn, date(2026, 12, 1))
-    assert s["cotopaxi"]["verdict"] is None and "Texas" in s["cotopaxi"]["rule"]
+    assert s["cotopaxi"]["verdict"] is None and "no longer collides" in s["cotopaxi"]["rule"]
 
 
 @needs_db

@@ -604,7 +604,7 @@ async function renderSeason() {
       <div class="strip">${strip}<div class="strip-now" style="left:${Math.min(100, Math.max(0, nowPct)).toFixed(1)}%" title="Today"></div></div>
       <div class="legend" style="margin:8px 0 4px"><span><i style="background:var(--muted)"></i>Comeback / prep</span><span><i style="background:var(--blue)"></i>Base</span>
         <span><i style="background:var(--orange)"></i>Build</span><span><i style="background:var(--red)"></i>Peak / race</span></div>
-      <div class="n4m">${esc(data.undecided)}</div>
+      ${data.undecided ? `<div class="n4m">${esc(data.undecided)}</div>` : ''}
       ${data.cotopaxi ? `<div class="n4m">${esc(data.cotopaxi.verdict ? 'Cotopaxi ' + day(data.cotopaxi.verdict.leave) + '–' + day(data.cotopaxi.verdict.back) + ': ' + data.cotopaxi.verdict.text : data.cotopaxi.rule + ' Add the trip dates to see which works.')}</div>` : ''}</section>
       ${await raceCard()}
       <section class="card">${list || '<div class="n4m">Nothing scheduled yet.</div>'}</section>`;

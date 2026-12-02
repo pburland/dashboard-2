@@ -22,14 +22,16 @@ def _act(c, d, sport, meters, minutes):
 
 
 @needs_db
-def test_jan31_go_no_go(conn):
+def test_end_of_base3_checkpoint(conn):
     _act(conn, date(2027, 1, 23), "bike", 80000, 185)
     _act(conn, date(2027, 1, 24), "run", 9.5 * 1609.344, 105)
     _act(conn, date(2027, 1, 18), "swim", 1500, 40)
     c = checkpoints.check(conn, date(2027, 1, 31))
-    assert c["name"].startswith("Jan 31") and c["due"] and not c["met"]
+    assert "Jan 31" in c["name"] and c["due"] and not c["met"]
     assert [r["met"] for r in c["rows"]] == [True, True, False]          # swim short of 2,000 yd
-    assert "Texas" in c["advice"] and "longest swim: 1640 yd" in checkpoints.markdown(c)
+    assert c["advice"] is None and "longest swim: 1640 yd" in checkpoints.markdown(c)   # no go/no-go any more
+    assert not any("Puerto Rico" in cp["name"] or "Texas" in cp.get("if_missed", "") for cp in checkpoints.CHECKPOINTS)
+    assert checkpoints.CHECKPOINTS[-1]["date"] == date(2027, 4, 25)         # Happy Valley readiness
     _act(conn, date(2027, 1, 28), "swim", 1900, 45)
     assert checkpoints.check(conn, date(2027, 1, 31))["met"]
 

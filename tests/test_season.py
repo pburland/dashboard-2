@@ -9,7 +9,7 @@ from tests.test_ingest import needs_db, conn_now  # noqa: F401  (fixture)
 SEED = Path(__file__).resolve().parent.parent / "db" / "seed" / "026_chattanooga_season.sql"
 
 
-def test_both_versions_tile_the_season_without_gaps():
+def test_every_version_tiles_the_season_without_gaps():
     for v in season.VERSIONS:
         ps = season.phases(v)
         assert ps[0]["start"] == date(2026, 12, 14) and ps[-1]["end"] == date(2027, 10, 24)
@@ -22,16 +22,21 @@ def test_both_versions_tile_the_season_without_gaps():
         assert race["end"] == date(2027, 9, 26)
         taper = [p for p in ps if p["start"] >= date(2027, 9, 6)][:3]
         assert [p["name"] for p in taper] == ["Ironman step-down", "Ironman taper", "Ironman race week"]
-    pr, tx = ({p["name"]: p for p in season.phases(v)} for v in season.VERSIONS)
+    pa, pr, tx = ({p["name"]: p for p in season.phases(v)} for v in season.VERSIONS)
+    assert season.CURRENT == "pa" and set(season.ARCHIVED) == {"pr", "texas"}
+    assert pa["70.3 race week"]["end"] == date(2027, 5, 23)                       # Happy Valley
+    assert pa["Recovery after the 70.3"]["end"] == date(2027, 5, 30)
+    assert pa["Build 1 (Ironman)"]["start"] == date(2027, 6, 21)
+    assert (date(2027, 9, 26) - date(2027, 5, 23)).days == 126                     # 18 weeks between races
     assert pr["70.3 race week"]["end"] == date(2027, 3, 14) and tx["70.3 race week"]["end"] == date(2027, 4, 4)
-    assert all(pr[n] == tx[n] for n in pr if pr[n]["start"] >= date(2027, 6, 7))
+    assert season.strength_mode(date(2027, 2, 1)) == "max" and season.strength_mode(date(2027, 4, 12)) == "hypertrophy"
 
 
 def test_seeds_are_the_generated_season():
-    # Seed 026 wrote the season from Dec 14 2026; seed 029 rewrote its tail (reverse taper).
-    tail = SEED.parent / "029_reverse_taper.sql"
-    assert season.sql("pr", date(2027, 9, 27)) in tail.read_text()
+    # Seed 026 wrote the (now archived) Puerto Rico season; seed 031 writes Happy Valley's from Dec 14.
     assert "('Base 3', 'base', '2026-12-14', '2027-01-24'" in SEED.read_text()
+    hv = SEED.parent / "031_happy_valley_b_race.sql"
+    assert season.sql("pa", date(2026, 12, 14)) in hv.read_text()
 
 
 def test_muscle_blocks_lift_three_times_and_builds_twice():
@@ -77,7 +82,8 @@ def test_seeded_season_and_goals(conn_now):  # noqa: F811
                             where p.start_date >= '2026-12-14'""").fetchone()["n"]
     assert n == 7 * (len(ph) - 1)
     t = conn_now.execute("select target from goals where name = 'Daily targets'").fetchone()["target"]["nutrition_plan"]
-    assert [b["name"] for b in t["surplus_blocks"]] == ["muscle block 1", "muscle block 2", "off-season surplus"]
+    assert [b["name"] for b in t["surplus_blocks"]] == ["muscle block 1", "off-season surplus"]
+    assert t["surplus_blocks"][0]["to"] == "2027-02-28"                           # Option A (Dec 2 2026)
     assert t["deficit_blocks"][0]["from"] == "2028-02-01"
     goals = {r["name"]: r for r in conn_now.execute("select name, due_date, target from goals").fetchall()}
     assert goals["Bench press 185 lb"]["due_date"] == date(2027, 9, 26)
@@ -101,4 +107,4 @@ def test_seeded_phases_equal_the_season_code(conn_now):  # noqa: F811
     rows = conn_now.execute("select name, kind, start_date, end_date from phases where start_date >= '2026-12-14' "
                             "order by start_date").fetchall()
     assert [(r["name"], r["kind"], r["start_date"], r["end_date"]) for r in rows] == \
-        [(p["name"], p["kind"], p["start"], p["end"]) for p in season.phases("pr")]
+        [(p["name"], p["kind"], p["start"], p["end"]) for p in season.phases("pa")]

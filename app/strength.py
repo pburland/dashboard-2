@@ -174,6 +174,7 @@ class Plan:
     flags: list[str] = field(default_factory=list)
     trends: dict[str, float] = field(default_factory=dict)
     best_last_week: set = field(default_factory=set)  # top lifts whose best-ever e1RM came last week
+    mode: str = "hypertrophy"                          # or "max" (max-strength block, Feb 1 - Apr 11 2027)
 
     def as_dict(self) -> dict:
         return {"week_start": self.week_start.isoformat(), "phase_kind": self.phase_kind, "deload": self.deload,
@@ -374,12 +375,17 @@ def _neck(conn, lift: Lift, ws: date, n_sets: int) -> Rec:
                role="neck", last=_last(bw, ws, "acc"))
 
 
+MAX_TOP_REPS, MAX_VOLUME_REPS, MAX_ACC_SHARE = 4, 5, 0.7
+
+
 def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False,
-              recovery_week: bool = False, swaps: dict[str, str] | None = None) -> Plan:
+              recovery_week: bool = False, swaps: dict[str, str] | None = None,
+              mode: str = "hypertrophy") -> Plan:
     """Weights for the week starting ``ws`` (a Monday). ``swaps``: accessory -> its
-    approved replacement (lift_coach)."""
+    approved replacement (lift_coach). ``mode`` "max" (max-strength block): top sets of
+    4 with back-offs of 4 at 90%, the second bench at 5, accessories at ~70% of the sets."""
     from dataclasses import replace
-    plan = Plan(ws, phase_kind)
+    plan = Plan(ws, phase_kind, mode=mode)
     share = PHASE_SETS.get(phase_kind, 1.0)
     missed = 0
     for day, lifts in ROUTINE.items():
@@ -390,6 +396,13 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
                     continue
                 recs.append(_neck(conn, lift, ws, max(1, round(lift.sets * share))))
                 continue
+            if mode == "max":
+                if lift.role == "top":
+                    lift = replace(lift, reps=MAX_TOP_REPS, backoff_reps=None)
+                elif lift.role == "volume":
+                    lift = replace(lift, reps=MAX_VOLUME_REPS)
+                elif lift.role == "acc":
+                    lift = replace(lift, sets=max(2, round(lift.sets * MAX_ACC_SHARE)))
             if swaps and lift.role == "acc" and swaps.get(lift.exercise):
                 alt = swaps[lift.exercise]
                 lift = replace(lift, exercise=alt, bodyweight=alt in ("Chin Up", "Pull Up"))
@@ -449,8 +462,9 @@ def for_week(conn, ws: date) -> Plan:
     every = rules.value("recovery_every_weeks")              # same cadence as the endurance plan
     recovery = kind in ("base", "build") and idx % every == every - 1
     from app import lift_coach
+    from app.planning import season
     return recommend(conn, ws, phase_kind=kind, cutting=cutting, recovery_week=recovery,
-                     swaps=lift_coach.current_swaps(conn))
+                     swaps=lift_coach.current_swaps(conn), mode=season.strength_mode(mid))
 
 
 def session_lifts(plan: Plan, title: str) -> list[list[str]]:
