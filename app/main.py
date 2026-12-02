@@ -572,23 +572,34 @@ def api_race() -> dict:
 
 
 @app.get("/api/race/wetsuit", dependencies=[Depends(require_admin)])
-def api_wetsuit(temp_f: float) -> dict:
+def api_wetsuit(temp_f: float, race: str | None = None) -> dict:
     """Wetsuit helper: water temperature on race morning -> wetsuit, swimskin, or your call."""
     from app import db
     from app.planning import race_plan
     with db.connect() as conn:
-        rules = (race_plan._profile(conn).get("profile") or {}).get("swim", {}).get("wetsuit_rules")
+        rules = (race_plan._profile(conn, race or race_plan.CHATT).get("profile") or {}).get("swim", {}).get("wetsuit_rules")
     return race_plan.wetsuit(temp_f, rules)
 
 
+@app.post("/api/race/analyze", dependencies=[Depends(require_admin)])
+def api_race_analyze(race: str = Body(..., embed=True)) -> dict:
+    """Run the race-file analysis now (it also runs by itself the morning after a race)."""
+    from app import db
+    from app.planning import race_plan
+    if race not in race_plan.SPEC:
+        raise HTTPException(400, "unknown race")
+    with db.connect() as conn:
+        return race_plan.analyze(conn, race, clock.today()) or {"analysis": None, "note": "no race-day files yet"}
+
+
 @app.post("/api/race/debrief", dependencies=[Depends(require_admin)])
-def api_debrief(answers: list[str] = Body(..., embed=True)) -> dict:
+def api_debrief(answers: list[str] = Body(..., embed=True), race: str | None = Body(default=None, embed=True)) -> dict:
     """Save the 5-question post-race debrief (weekly notes, read by the coach and the report)."""
     from app import db
     from app.planning import race_plan
     try:
         with db.connect() as conn:
-            return race_plan.save_debrief(conn, clock.today(), [a[:2000] for a in answers[:5]])
+            return race_plan.save_debrief(conn, clock.today(), [a[:2000] for a in answers[:5]], race)
     except ValueError as e:
         raise HTTPException(400, str(e))
 

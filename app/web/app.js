@@ -506,7 +506,7 @@ function altitudeCard(a) {
 
 function debriefCard(d) {
   if (!d) return '';
-  return `<section class="card" id="debrief"><div class="label">${esc(d.race)} debrief</div>
+  return `<section class="card" id="debrief" data-race="${esc(d.race)}"><div class="label">${esc(d.race)} debrief</div>
     ${d.questions.map((q, i) => `<div class="ci-q">${esc(q)}</div><textarea id="db${i}" rows="2" maxlength="2000"></textarea>`).join('')}
     <button class="primary-btn" id="dbsave">Save debrief</button><div class="n4m" id="dbmsg">Saved to your notes for the coach and the next report.</div></section>`;
 }
@@ -515,37 +515,48 @@ function wireDebrief() {
   if (!$('dbsave')) return;
   $('dbsave').onclick = async () => {
     const answers = [0, 1, 2, 3, 4].map(i => $('db' + i).value);
-    try { await post('/api/race/debrief', {answers}, 15000); $('debrief').innerHTML = '<div class="label">Debrief saved</div><div>Thank you. Recover well.</div>'; }
+    try { await post('/api/race/debrief', {answers, race: $('debrief').dataset.race}, 15000); $('debrief').innerHTML = '<div class="label">Debrief saved</div><div>Thank you. Recover well.</div>'; }
     catch (e) { $('dbmsg').textContent = e.why || e.message; }
   };
 }
 
-// ── Chattanooga race card (Season page) ──────────────────────────────────
+// ── race cards (Season page): one per race ───────────────────────────────
 async function raceCard() {
   try {
     const {data} = await api('/api/race');
-    const p = data.pacing, n = data.nutrition;
-    const leg = (k, label) => p.legs[k] ? `<li><b>${label}</b>${p.legs[k].time ? ` ${esc(p.legs[k].time)}` : ''}: ${esc(p.legs[k].target)}</li>` : '';
+    const cards = (data.races || []).map((r, i) => {
+      const p = r.pacing, n = r.nutrition, short = r.name.replace('IRONMAN 70.3 Pennsylvania ', '').replace('IRONMAN ', '');
+      const leg = (k, label) => p.legs[k] ? `<li><b>${label}</b>${p.legs[k].time ? ` ${esc(p.legs[k].time)}` : ''}: ${esc(p.legs[k].target)}</li>` : '';
+      const a = r.analysis;
+      const analysis = a ? `<div style="margin-top:8px"><b>Race-file analysis.</b></div><ul class="crit">
+          ${a.note ? `<li>${esc(a.note)}</li>` : ''}
+          ${a.swim ? `<li><b>Swim</b> ${a.swim.minutes} min</li>` : ''}
+          ${a.bike ? `<li><b>Bike</b> ${a.bike.minutes} min${a.bike.np_w ? ` · ${a.bike.np_w} W` : ''}${a.bike.avg_hr ? ` · HR ${Math.round(a.bike.avg_hr)}` : ''}</li>` : ''}
+          ${a.run ? `<li><b>Run</b> ${a.run.minutes} min${a.run.avg_hr ? ` · HR ${Math.round(a.run.avg_hr)}` : ''}</li>` : ''}
+          ${(a.notes || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+      const fromHV = (p.from_result || []).length ? `<div class="n4m">From your Happy Valley result: ${p.from_result.map(esc).join(' ')}</div>` : '';
+      return `<section class="card"><div class="label">${esc(short)} race plan · ${esc(fmt(r.date, {month: 'short', day: 'numeric'}))} · provisional</div>
+        <div><b>Pacing.</b> ${esc(p.text)}</div><ul class="crit">${leg('swim', 'Swim')}${leg('bike', 'Bike')}${leg('run', 'Run')}<li><b>Transitions</b> ${esc(p.transitions)}</li></ul>${fromHV}
+        <div><b>Fueling.</b></div><ul class="crit"><li>${esc(n.carb_load)}</li><li>${esc(n.breakfast)}</li><li><b>Bike:</b> ${esc(n.bike)}</li><li><b>Run:</b> ${esc(n.run)}</li>
+          <li><b>Fluids:</b> ${esc(n.fluids)}</li><li><b>Sodium:</b> ${esc(n.sodium)}</li><li><b>Caffeine:</b> ${esc(n.caffeine)}</li>
+          ${n.special_needs ? `<li><b>Special needs:</b> bike: ${esc(n.special_needs.bike)} Run: ${esc(n.special_needs.run)}</li>` : ''}</ul>
+        ${r.kit ? `<div><b>Kit.</b></div><ul class="crit"><li><b>Cold day:</b> ${esc(r.kit.cold)}</li><li><b>Warm day:</b> ${esc(r.kit.warm)}</li><li>${esc(r.kit.decide)}</li></ul>` : ''}
+        <div><b>Wetsuit helper.</b> Water temperature: <input id="wtemp${i}" type="number" step="0.1" style="width:5em" placeholder="${r.water_temp_expected_f ?? 76}">°F
+          <button class="ghost-btn wbtn" data-i="${i}" data-race="${esc(r.name)}">Check</button><div class="n4m" id="wout${i}"></div></div>
+        ${analysis}</section>`;
+    }).join('');
     const extra = [data.rollers?.text, data.heat_strain?.text,
       data.heat_exposure ? `Heat: ${data.heat_exposure.hot_sessions_14d} hot sessions in 2 weeks${data.heat_exposure.acclimated ? ' (acclimated)' : ''}.` : null].filter(Boolean);
-    return `<section class="card"><div class="label">Chattanooga race plan · provisional</div>
-      <div><b>Pacing.</b> ${esc(p.text)}</div><ul class="crit">${leg('swim', 'Swim')}${leg('bike', 'Bike')}${leg('run', 'Run')}<li><b>Transitions</b> ${esc(p.transitions)}</li></ul>
-      <div><b>Fueling.</b></div><ul class="crit"><li>${esc(n.carb_load)}</li><li>${esc(n.breakfast)}</li><li><b>Bike:</b> ${esc(n.bike)}</li><li><b>Run:</b> ${esc(n.run)}</li>
-        <li><b>Sodium:</b> ${esc(n.sodium)}</li><li><b>Caffeine:</b> ${esc(n.caffeine)}</li>
-        <li><b>Special needs:</b> bike: ${esc(n.special_needs.bike)} Run: ${esc(n.special_needs.run)}</li></ul>
-      <div><b>Wetsuit helper.</b> Water temperature: <input id="wtemp" type="number" step="0.1" style="width:5em" placeholder="${data.water_temp_expected_f ?? 77}">°F
-        <button class="ghost-btn" id="wbtn">Check</button><div class="n4m" id="wout"></div></div>
-      ${extra.length ? `<div class="n4m" style="margin-top:8px">${extra.map(esc).join('<br>')}</div>` : ''}</section>`;
+    return cards + (extra.length ? `<section class="card"><div class="n4m">${extra.map(esc).join('<br>')}</div></section>` : '');
   } catch (e) { return ''; }
 }
 
 function wireRaceCard() {
-  if (!$('wbtn')) return;
-  $('wbtn').onclick = async () => {
-    const v = $('wtemp').value || $('wtemp').placeholder;
-    try { const {data} = await api('/api/race/wetsuit?temp_f=' + encodeURIComponent(v)); $('wout').textContent = data.text; }
-    catch (e) { $('wout').textContent = e.message; }
-  };
+  document.querySelectorAll('.wbtn').forEach(b => b.onclick = async () => {
+    const i = b.dataset.i, inp = $('wtemp' + i), v = inp.value || inp.placeholder;
+    try { const {data} = await api(`/api/race/wetsuit?temp_f=${encodeURIComponent(v)}&race=${encodeURIComponent(b.dataset.race)}`); $('wout' + i).textContent = data.text; }
+    catch (e) { $('wout' + i).textContent = e.message; }
+  });
 }
 
 // ── day notices: shin / downhill / heat-illness flags and reminders due soon ──
@@ -605,7 +616,7 @@ async function renderSeason() {
       <div class="legend" style="margin:8px 0 4px"><span><i style="background:var(--muted)"></i>Comeback / prep</span><span><i style="background:var(--blue)"></i>Base</span>
         <span><i style="background:var(--orange)"></i>Build</span><span><i style="background:var(--red)"></i>Peak / race</span></div>
       ${data.undecided ? `<div class="n4m">${esc(data.undecided)}</div>` : ''}
-      ${data.cotopaxi ? `<div class="n4m">${esc(data.cotopaxi.verdict ? 'Cotopaxi ' + day(data.cotopaxi.verdict.leave) + '–' + day(data.cotopaxi.verdict.back) + ': ' + data.cotopaxi.verdict.text : data.cotopaxi.rule + ' Add the trip dates to see which works.')}</div>` : ''}</section>
+      ${data.cotopaxi ? `<div class="n4m">${esc(data.cotopaxi.verdict ? 'Cotopaxi ' + day(data.cotopaxi.verdict.leave) + '–' + day(data.cotopaxi.verdict.back) + ': ' + data.cotopaxi.verdict.text : data.cotopaxi.rule)}</div>` : ''}</section>
       ${await raceCard()}
       <section class="card">${list || '<div class="n4m">Nothing scheduled yet.</div>'}</section>`;
     wirePlanToggle(); wireRaceCard();

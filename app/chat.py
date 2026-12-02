@@ -604,7 +604,8 @@ def _health_extras(conn, today):
         "cotopaxi": season.cotopaxi(conn),
         "altitude_mode": __import__("app.health.altitude", fromlist=["status"]).status(conn, today),
         "travel_fatigue_today": __import__("app.health.travel_fatigue", fromlist=["reason_for"]).reason_for(conn, today),
-        "chattanooga_pacing": _safe(lambda: __import__("app.planning.race_plan", fromlist=["pacing"]).pacing(conn, today)),
+        "race_plans": _safe(lambda: [{k: r[k] for k in ("name", "date", "pacing", "nutrition", "kit", "analysis")}
+                                     for r in __import__("app.planning.race_plan", fromlist=["overview"]).overview(conn, today)["races"]]),
         "rollers_readiness": _safe(lambda: __import__("app.analysis.rollers", fromlist=["score"]).score(conn, today)),
         "heat_strain": _safe(lambda: __import__("app.analysis.heat_strain", fromlist=["summary"]).summary(conn, today)),
     }

@@ -179,6 +179,19 @@ def health_checks(conn, today: date, hours: list[heat.HourlyWeather]) -> dict:
     return out
 
 
+def race_analysis(conn, today: date) -> list[str]:
+    """The morning after a race (and for 3 days, until the files arrive): the race-file analysis."""
+    from app.planning import race_plan
+    done = []
+    for race in race_plan.SPEC:
+        p = race_plan._profile(conn, race)
+        d = p.get("race_date")
+        if d and d < today <= d + timedelta(days=3) and not (p.get("result") or {}).get("analysis"):
+            if race_plan.analyze(conn, race, today):
+                done.append(race)
+    return done
+
+
 # ── conditional long run ─────────────────────────────────────────────────
 def long_run_gate(conn, plan: dict, today: date) -> dict:
     """Evaluate a planned long run whose structure carries ``go_if``.

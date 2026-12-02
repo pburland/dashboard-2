@@ -90,7 +90,7 @@ def test_wetsuit_helper():
 @needs_db
 def test_pacing_nutrition_and_debrief(conn):  # noqa: F811
     p = race_plan.pacing(conn, date(2027, 7, 1))
-    assert p["provisional"] and p["total"] is None and "bike test (LTHR)" in p["missing"]
+    assert p["provisional"] and p["total"] is None and "bike FTP test" in p["missing"]
     n = race_plan.nutrition(conn, date(2027, 7, 1))
     assert "90 g" in n["bike"] and "500-1,000 mg" in n["sodium"]
     assert race_plan.debrief_due(conn, date(2027, 9, 26)) is None                 # race day itself
@@ -99,3 +99,56 @@ def test_pacing_nutrition_and_debrief(conn):  # noqa: F811
     race_plan.save_debrief(conn, date(2027, 9, 28), ["12:41", "fueling", "", "", "pace the bike lower"])
     assert race_plan.debrief_due(conn, date(2027, 9, 29)) is None
     assert race_plan.overview(conn, date(2027, 7, 1))["wetsuit_rules"]["legal_max_f"] == 76.1
+
+
+
+@needs_db
+def test_happy_valley_plan_power_first_and_kit(conn):  # noqa: F811
+    from app.periodization import zones
+    conn.execute("""insert into fitness_tests (kind, test_date, status, result, source)
+                    values ('bike_ftp', '2027-01-26', 'applied', '{"ftp_w": 250, "bike_lthr": 160}', 'manual')""")
+    p = race_plan.pacing(conn, date(2027, 5, 1), race_plan.HV)
+    zones._CURRENT.clear()
+    bike = p["legs"]["bike"]["target"]
+    assert "flats 180-195 W (72-78% FTP)" in bike and "climbs 212-225 W (85-90% FTP)" in bike
+    assert "never above 238 W" in bike and "heart rate never above 160" in bike and "Centre Hall" in bike
+    assert "Goal" not in p["text"] and "May 8 race simulation" in p["text"]
+    n = race_plan.nutrition(conn, date(2027, 5, 1), race_plan.HV)
+    assert n["bike"].startswith("75-80 g") and n["run"].startswith("45-50 g") and "Saturday" in n["carb_load"]
+    assert "Separate lever" in n["fluids"] and n["special_needs"] is None
+    assert "arm warmers" in race_plan.kit(race_plan.HV)["cold"] and race_plan.kit(race_plan.CHATT) is None
+    ov = race_plan.overview(conn, date(2027, 5, 1))
+    assert [r["name"] for r in ov["races"]] == [race_plan.HV, race_plan.CHATT]
+
+
+@needs_db
+def test_race_file_analysis_feeds_chattanooga(conn):  # noqa: F811
+    conn.execute("""insert into fitness_tests (kind, test_date, status, result, source) values
+                    ('bike_ftp', '2027-04-20', 'applied', '{"ftp_w": 250, "bike_lthr": 160}', 'manual'),
+                    ('run_lthr', '2027-04-24', 'applied', '{"lthr": 170, "threshold_pace_s_per_mi": 480}', 'manual')""")
+    d = date(2027, 5, 23)
+    for sport, secs, hr, np_, dec in (("swim", 2400, None, None, None), ("bike", 11400, 150, 205, None),
+                                      ("run", 7800, 166, None, 0.11)):
+        conn.execute("""insert into activities (provider, external_id, start_local, local_date, sport, distance_m,
+                        duration_s, avg_hr, norm_power_w, decoupling) values ('manual', %s, %s, %s, %s, 1000, %s, %s, %s, %s)""",
+                     (f"hv-{sport}", datetime(2027, 5, 23, 7), d, sport, secs, hr, np_, dec))
+    assert race_plan.analyze(conn, race_plan.HV, d) is None                     # not before the race is over
+    a = race_plan.analyze(conn, race_plan.HV, d + timedelta(days=1))
+    assert a["bike"]["intensity_factor"] == 0.82 and a["run"]["decoupling"] == 0.11
+    assert any("fade" in n for n in a["notes"]) and any("cap" in n for n in a["notes"])
+    adj = race_plan.from_result(conn)
+    assert adj["source"] == "Happy Valley result" and adj["run_cap"] == 0.88
+    assert adj["bike_power"] == (0.67, 0.72)                                     # 0.82 - 0.15 (run faded), 5 pts wide
+    cp = race_plan.pacing(conn, date(2027, 6, 1), race_plan.CHATT)
+    assert cp["from_result"] and "under 150 bpm" in cp["legs"]["run"]["target"]   # 88% of 170
+    from app.ingest import evaluate
+    assert evaluate.race_analysis(conn, d + timedelta(days=2)) == []             # already analysed
+
+
+@needs_db
+def test_debrief_per_race(conn):  # noqa: F811
+    due = race_plan.debrief_due(conn, date(2027, 5, 24))
+    assert due["race"] == race_plan.HV
+    race_plan.save_debrief(conn, date(2027, 5, 25), ["4:58", "", "", "", "climb slower"])
+    assert race_plan.debrief_due(conn, date(2027, 5, 26)) is None
+    assert race_plan.debrief_due(conn, date(2027, 9, 27))["race"] == race_plan.CHATT
