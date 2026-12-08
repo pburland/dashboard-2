@@ -30,13 +30,15 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from app.planning import volume
+
 BUILD_IM = ("Build 1 (Ironman)", "Build 2 (Ironman)")
 HV_PHASES = ("Base 4 (hills)", "Build 1 (70.3)", "Build 2 (70.3)", "70.3 race prep")   # Happy Valley block
 HV_OPEN_WATER = (date(2027, 4, 26), date(2027, 5, 9))      # two wetsuit lake swims before the taper
 HV_RACE = date(2027, 5, 23)
 HV_SIM = date(2027, 5, 8)                    # race-simulation brick (approved timeline)
 CLIMB_ROUTES = "Sugarloaf Mountain or Skyline Drive, or the ROUVY Happy Valley course on the KICKR"
-ROLLERS_PHASES = BUILD_IM + ("Peak (Ironman)",)
+ROLLERS_PHASES = BUILD_IM + (volume.RACE_SPECIFIC,)
 OPEN_WATER_MONTHS = (5, 6, 7, 8, 9)
 REHEARSAL_MONTHS = (6, 7, 8)
 SIMULATION_MONTHS = (7, 8)
@@ -121,7 +123,7 @@ def _valid(y: int, m: int, k: int) -> bool:
 def _off_week(conn, d: date) -> bool:
     """The second-last Saturday stands in when the last one falls in a recovery, taper or
     race week (recovery: every 3rd week of a base or build period, as the planner counts)."""
-    from app import db, rules
+    from app import db
     from app.periodization.phases import NoPhaseDefined, phase_for
     try:
         ph = phase_for(db.load_phases(conn), d)
@@ -129,8 +131,9 @@ def _off_week(conn, d: date) -> bool:
         return True
     if ph.kind in ("race", "transition"):
         return True
-    every = rules.value("recovery_every_weeks")
+    from app.planning import volume
     ws = d - timedelta(days=d.weekday())
+    every = volume.every(conn, ph.kind, ws)
     return ph.kind in ("base", "build") and ((ws - ph.start_date).days // 7) % every == every - 1
 
 
@@ -297,7 +300,7 @@ def _happy_valley(conn, drafts, ws: date, ph, week_idx: int, away) -> None:
 
 
 def _rollers(x, ph, week_idx: int) -> None:
-    n = min(12, 6 + week_idx) if ph.name != "Peak (Ironman)" else 10
+    n = min(12, 6 + week_idx) if ph.name != volume.RACE_SPECIFIC else 10
     x.kind = "rollers"
     x.duration_min = max(x.duration_min or 60, 75)
     lo, hi = CLIMB_M_PER_H

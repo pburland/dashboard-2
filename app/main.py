@@ -589,7 +589,11 @@ def api_race_analyze(race: str = Body(..., embed=True)) -> dict:
     if race not in race_plan.SPEC:
         raise HTTPException(400, "unknown race")
     with db.connect() as conn:
-        return race_plan.analyze(conn, race, clock.today()) or {"analysis": None, "note": "no race-day files yet"}
+        out = race_plan.analyze(conn, race, clock.today())
+        if out:
+            from app.planning import volume
+            volume.set_ironman_base(conn, clock.today())
+        return out or {"analysis": None, "note": "no race-day files yet"}
 
 
 @app.post("/api/race/debrief", dependencies=[Depends(require_admin)])

@@ -37,7 +37,7 @@ def test_next_long_rules():
     assert g.next_long(10, 2, None, 12.5) == 6.0           # 3rd week: cutback to 60% (Friel 2:1)
     assert g.next_long(10, 3, None, 12.5) == 11.0          # then building again
     assert g.next_long(12.5, 2, 2, 12.5) == 12.5           # no cutback in the peak weeks
-    assert g.next_long(12.5, 5, 1, 12.5) == 7.5            # taper
+    assert g.next_long(12.5, 5, 1, 12.5) == 7.0            # taper: at most ~75 min (Friel peak week 2)
 
 
 # ── generator against the database ───────────────────────────────────────

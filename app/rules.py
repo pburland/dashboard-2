@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-VERSION = "2026-12-02.1"
+VERSION = "2026-12-08.1"
 
 
 @dataclass(frozen=True)
@@ -70,8 +70,17 @@ RULES: tuple[Rule, ...] = (
     Rule("weekly_ramp_max", 0.10, "fraction", "Weekly run volume grows at most this much; also the "
          "warning level for a week that did.", f"{FRIEL}; coaching convention", "C"),
     Rule("recovery_every_weeks", 3, "weeks", "Every 3rd week is lighter (2 building, 1 recovery): Friel's "
-         "long-course plans and the post-mono default. Allow 3:1 once recovery markers are stable.", FRIEL, "C",
+         "long-course plans and the post-mono default. Build periods stay here; base periods move to "
+         "recovery_every_weeks_base_stable once recovery markers are stable.", FRIEL, "C",
          "2026-11-23: was 4 (3:1); Friel report"),
+    Rule("recovery_every_weeks_base_stable", 4, "weeks", "Base periods from Feb 1 2027, once resting HR and HRV "
+         "are stable (checked from the Jan 31 checkpoint): 3 building weeks, then the lighter week (Friel "
+         "Ch. 7, Table 7.4, under 50).", f"{FRIEL}, Ch. 7", "B", "2026-12-08: Patrick approved"),
+    Rule("annual_hours", 500, "hours/year", "Weekly hours follow Friel's Table 7.5 column for this many "
+         "hours a year (lifting included), until the Chattanooga build starts.", f"{FRIEL}, Ch. 7", "B",
+         "2026-12-08: Patrick approved"),
+    Rule("annual_hours_im_build", 600, "hours/year", "Table 7.5 column from Build 1 (Ironman) on.",
+         f"{FRIEL}, Ch. 7", "B", "2026-12-08: Patrick approved"),
     Rule("recovery_week_factor", 0.6, "fraction", "Volume of a recovery week vs the week before (Friel's plans "
          "imply ~45-60%: 2-3 easy days, then short sharp sessions and a test).", FRIEL, "C",
          "2026-11-23: was 0.8; Friel report"),

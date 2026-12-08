@@ -38,6 +38,7 @@ from app.analysis.validator import History, PlannedSession, validate_week
 from app.health.state import RETURN_LONG_RUN_CAP, MorningSignals, Status, gate, provisional, return_volume
 from app.periodization.phases import NoPhaseDefined, phase_for
 from app.planning.briefs import brief
+from app.planning import volume
 from app import rules
 
 MI = 1609.344
@@ -142,17 +143,25 @@ def parse_strength(label: str | None) -> tuple[str, bool] | None:
 
 
 # ── long-run ladder ──────────────────────────────────────────────────────
-def next_long(prev_max: float, week_index: int, weeks_to_race: int | None, peak: float) -> float:
+def next_long(prev_max: float, week_index: int, weeks_to_race: int | None, peak: float,
+              every: int = RECOVERY_EVERY) -> float:
     """Long run for one week. ``prev_max``: longest run in the previous 4
     weeks; ``week_index``: building weeks so far (0-based); ``weeks_to_race``:
     0 in race week. Growth never exceeds +10% or +1 mi over ``prev_max`` (the
     validator's free growth), so the validator never stops it."""
     if weeks_to_race is not None and weeks_to_race <= 1:
-        return round(max(3.0, peak * (0.6 if weeks_to_race == 1 else 0.45)) * 2) / 2
+        # Friel's last peak week and race week: shorter, never longer than the recent longest run,
+        # and at most ~75 min the week before race week (Dec 8 2026: a 9.5 mi run 8 days out).
+        from app.planning.volume import TAPER_LONG_RUN_MAX_MIN
+        want = max(3.0, peak * (0.6 if weeks_to_race == 1 else 0.45))
+        want = min(want, TAPER_LONG_RUN_MAX_MIN / EASY_MIN_PER_MI)
+        if prev_max:
+            want = min(want, prev_max)
+        return max(2.0, round(want * 2) / 2)
     grow = max(prev_max * MAX_RAMP, prev_max + overreach.LONG_RUN_JUMP_FREE_MI)
     if weeks_to_race is not None and weeks_to_race in (2, 3):
         target = min(grow, peak)              # peak weeks: no cutback this close to the race
-    elif week_index % RECOVERY_EVERY == RECOVERY_EVERY - 1:
+    elif week_index % every == every - 1:
         target = prev_max * RECOVERY_FACTOR
     else:
         target = min(grow, peak)
@@ -358,7 +367,8 @@ def plan_week(conn, ws: date, *, basis_mi: float, factor: float = 1.0, hist: His
                 ep_mid.return_ends_on + timedelta(days=1)
         week_idx = max(0, (ws - anchor).days // 7)
         f = min(factor, MAX_RAMP) * PHASE_FACTOR.get(ph_mid.kind, 1.0)
-        if ph_mid.kind in ("base", "build") and week_idx % RECOVERY_EVERY == RECOVERY_EVERY - 1:
+        every = volume.every(conn, ph_mid.kind, ws)
+        if ph_mid.kind in ("base", "build") and week_idx % every == every - 1:
             f *= RECOVERY_FACTOR
             recovery = True
         target = max(basis_mi * f, MIN_WEEK_MI if ph_mid.kind in ("base", "build", "peak") else 0)
@@ -434,10 +444,17 @@ def plan_week(conn, ws: date, *, basis_mi: float, factor: float = 1.0, hist: His
     peak = PEAK_LONG_MI.get(a_race["distance"], 12.0) if a_race else 12.0
     from app.planning import library
     library.pre_size(conn, drafts, ws, ph_mid, recovery, week_idx)
-    _size_runs(drafts, target, kind, hist, gate_for, recovery, week_idx, weeks_to_race, peak, week_target)
+    _size_runs(drafts, target, kind, hist, gate_for, recovery, week_idx, weeks_to_race, peak, week_target,
+               every=volume.every(conn, ph_mid.kind, ws))
     _size_other(drafts, kind, gate_for, weeks_in, recovery, bounds,
-                distance=a_race["distance"] if a_race else None, week_idx=week_idx)
+                distance=a_race["distance"] if a_race else None, week_idx=week_idx, phase_name=ph_mid.name)
     library.post_size(conn, drafts, ws, ph_mid, recovery, week_idx, stops)
+    hours = volume.apply(conn, drafts, ws, ph_mid, week_idx, recovery, bounds,
+                         healthy=g_mid.status is Status.CLEAR and kind != "return",
+                         open_days=[ws + timedelta(days=i) for i in range(7)
+                                    if ws + timedelta(days=i) >= today and ws + timedelta(days=i) not in races
+                                    and gate_for(ws + timedelta(days=i)).status is Status.CLEAR])
+    library._fuel(drafts)                  # rides lengthened to 90+ min carry the carbs target too
 
     _apply_events(conn, drafts, ws, today, gate_for)
 
@@ -471,7 +488,7 @@ def plan_week(conn, ws: date, *, basis_mi: float, factor: float = 1.0, hist: His
               "gates": [gate_for(d).status.value for d in days],
               "reasons": [list(gate_for(d).reasons)[:1] for d in days],
               "travel": [travel.place_for(stops, d).name for d in days],
-              "fixed": sorted(fixed_keys), "missed": sorted(missed_keys),
+              "fixed": sorted(fixed_keys), "missed": sorted(missed_keys), "hours": hours,
               "calendar": cal.fingerprint(ws, ws + timedelta(days=6)) if cal.available else None}
     return WeekPlan(ws, drafts, target, round(run_mi, 1), flags, not drafts, is_prov, ph_mid.kind,
                     inputs, review)
@@ -519,7 +536,7 @@ def _as_session(x: Draft) -> PlannedSession:
 
 def _size_runs(drafts: list[Draft], target: float, kind: str, hist: History, gate_for,
                recovery: bool, week_idx: int, weeks_to_race: int | None, peak: float,
-               week_target: float | None = None) -> None:
+               week_target: float | None = None, every: int = RECOVERY_EVERY) -> None:
     """``target``: miles still to plan this week; ``week_target``: the whole
     week's (the long run's share is of the whole week, even mid-week)."""
     runs = [x for x in drafts if x.sport == "run"]
@@ -543,7 +560,7 @@ def _size_runs(drafts: list[Draft], target: float, kind: str, hist: History, gat
             # The ladder. After a race or a break, restart near 85% of the last 8 weeks' longest.
             older = [mi for d, mi in hist.runs if x.date - timedelta(days=56) <= d < x.date]
             base_prev = prev if recovery else max(prev, 0.85 * max(older, default=0.0))
-            want = next_long(base_prev, week_idx, weeks_to_race, peak)
+            want = next_long(base_prev, week_idx, weeks_to_race, peak, every)
             if not recovery:
                 want = min(want, cap)
         else:
@@ -579,8 +596,11 @@ LONG_BIKE_RAMP_FROM = {"build": 150, "peak": 285}
 
 
 def _size_other(drafts: list[Draft], kind: str, gate_for, weeks_in: int, recovery: bool,
-                bounds: dict[str, tuple[float, float]], distance: str | None = None, week_idx: int = 0) -> None:
+                bounds: dict[str, tuple[float, float]], distance: str | None = None, week_idx: int = 0,
+                phase_name: str = "") -> None:
+    from app.planning import volume
     im = distance == "140.6"
+    taper_bike = volume.taper_long_bike(phase_name, im)
     for x in drafts:
         returning = gate_for(x.date).status is Status.RETURN
         k = "return" if returning else kind
@@ -594,6 +614,8 @@ def _size_other(drafts: list[Draft], kind: str, gate_for, weeks_in: int, recover
                 build = min(LONG_BIKE_CAP.get(k, 120), LONG_BIKE_START + LONG_BIKE_STEP * weeks_in)
                 if im and k in LONG_BIKE_RAMP_FROM:
                     build = min(LONG_BIKE_CAP_IM[k], LONG_BIKE_RAMP_FROM[k] + LONG_BIKE_STEP * (week_idx + 1))
+                if taper_bike:                      # Friel's peak weeks: the long ride shrinks
+                    build = taper_bike
                 x.duration_min = round(build * (0.75 if recovery else 1.0) / 5) * 5
             else:
                 x.duration_min = BIKE_MIN.get(k, 45)

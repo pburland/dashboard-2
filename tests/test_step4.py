@@ -143,6 +143,12 @@ def test_race_file_analysis_feeds_chattanooga(conn):  # noqa: F811
     assert cp["from_result"] and "under 150 bpm" in cp["legs"]["run"]["target"]   # 88% of 170
     from app.ingest import evaluate
     assert evaluate.race_analysis(conn, d + timedelta(days=2)) == []             # already analysed
+    # Friel Ch. 7: the faded run gives 6 weeks of Ironman base; Build 1 starts later.
+    from app.planning import volume
+    ph = {p.name: p for p in __import__("app.db", fromlist=["x"]).load_phases(conn)}
+    assert ph["Ironman base"].end_date == date(2027, 7, 11) and ph["Build 1 (Ironman)"].start_date == date(2027, 7, 12)
+    assert race_plan._profile(conn, race_plan.HV)["result"]["ironman_base"]["weeks"] == 6
+    assert volume.set_ironman_base(conn, d + timedelta(days=3)) is None          # once
 
 
 @needs_db

@@ -100,6 +100,8 @@ def run(kind: str = "manual", days: int = 3, morning: bool = False, only: tuple[
                                                              ZoneInfo(here.tz_name))
                     out["health"] = evaluate.health_checks(conn, today, weather.hourly_forecast(1, here, past_days=1))
                     out["race_analysis"] = evaluate.race_analysis(conn, today)
+                    from app.planning import volume
+                    out["base_cadence"] = volume.decide_base_cadence(conn, today)
                 return out
 
             def rebase_week():

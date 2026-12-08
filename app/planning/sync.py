@@ -128,11 +128,18 @@ def sync(conn, wp: generator.WeekPlan, today: date, *, preview: bool, trigger: s
         conn.execute("update planned_workouts set structure = %s where id = %s", (Jsonb(st), rid))
     result: dict = {"week_start": wp.week_start, "ops": len(ops), "applied": False}
     checked = changes.check(conn, ops, today) if ops else changes.Checked([], [])
-    if checked.stops:          # never write what the rules stop: drop those sessions, flag the week
+    # Never write what the rules stop: drop those days' sessions and flag the week. Dropping one day
+    # can surface a stop on another (e.g. the week's ramp), so repeat; a stop with no day (a week-level
+    # rule) drops the week's added sessions, as before. (Dec 8 2026: one pass left a whole week empty.)
+    for _ in range(4):
+        if not checked.stops:
+            break
         bad_days = {f["date"] for f in checked.stops}
         kept = [o for o in ops if not (o.after and o.after["plan_date"] in bad_days) and None not in bad_days]
         for f in checked.stops:
             wp.needs_review.append(f"Left out: {f['message']}")
+        if len(kept) == len(ops):
+            break
         ops = kept
         checked = changes.check(conn, ops, today) if ops else changes.Checked([], [])
     reason = REASONS.get(trigger, trigger)

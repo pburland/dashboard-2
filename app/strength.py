@@ -459,7 +459,8 @@ def for_week(conn, ws: date) -> Plan:
         kind = "return"
     target = (conn.execute("select target from goals where name = 'Daily targets'").fetchone() or {}).get("target") or {}
     cutting = nutrition._block(target.get("nutrition_plan"), mid) is not None
-    every = rules.value("recovery_every_weeks")              # same cadence as the endurance plan
+    from app.planning import volume
+    every = volume.every(conn, kind, ws)                     # same cadence as the endurance plan
     recovery = kind in ("base", "build") and idx % every == every - 1
     from app import lift_coach
     from app.planning import season

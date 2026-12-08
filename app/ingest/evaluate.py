@@ -189,6 +189,8 @@ def race_analysis(conn, today: date) -> list[str]:
         if d and d < today <= d + timedelta(days=3) and not (p.get("result") or {}).get("analysis"):
             if race_plan.analyze(conn, race, today):
                 done.append(race)
+    from app.planning import volume
+    volume.set_ironman_base(conn, today)          # Friel: base length after Happy Valley, from its result
     return done
 
 
