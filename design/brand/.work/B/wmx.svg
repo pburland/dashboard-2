@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 -147.4 633.6 187.4" fill="currentColor" role="img" aria-label="Patrol">
+  <path id="l0" data-letter="P" d="M67,0h-57v-147.4h117.8l22.2,19v68.6l-22.2,18.8h-60.8zM67,-116.8v45.4h28.2v-45.4z"/>
+  <path id="l1" data-letter="a" d="M205,0h-35.4l-19,-22.2v-20.8l19,-22.2h47v-11.2h-53.4v-28.2h83.8l22.2,19v85.6h-52.6v-12.4zM198.2,-48.4v27h6.4l12,-12v-15z"/>
+  <path id="l2" data-letter="t" d="M354.4,0h-48.4l-22.4,-19v-61.8h-6.2v-23.8h8l17.8,-34.4h33.2v34.4h14.8v23.8h-14.8v56.8h18z"/>
+  <path id="l3" data-letter="r" d="M415.2,0h-52.6v-104.6h52.6v13l14,-13h19.6v39.4h-33.6z"/>
+  <path id="l4" data-letter="o" d="M556,0h-79.4l-22.2,-19v-66.6l22.2,-19h79.4l22.2,19v66.6zM507.2,-85.8v67h18.4v-67z"/>
+  <path id="l5" data-letter="l" d="M643.6,0h-52.8v-147.4h52.8z"/>
+  <path id="add0" d="M10,40v-24h83.5l-18,24zM108.5,16h105l-18,24h-105zM228.5,16h105l-18,24h-105zM348.5,16h105l-18,24h-105zM468.5,16h105l-18,24h-105zM588.5,16h55.1v24h-73.1z"/>
+</svg>

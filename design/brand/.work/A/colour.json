@@ -1,0 +1,247 @@
+{
+  "brand": {
+    "hex": "#e64bc4",
+    "hue": "pink",
+    "oklch": {
+      "L": 0.667,
+      "C": 0.228,
+      "h": 337.8
+    },
+    "text": "#190915",
+    "contrastWithInk": 5.65,
+    "contrastWithGround": 3.13
+  },
+  "ink": "#190915",
+  "ground": "#fcf3f9",
+  "groundWarm": "#fdebeb",
+  "scale": [
+    {
+      "step": 50,
+      "hex": "#fff3fb"
+    },
+    {
+      "step": 100,
+      "hex": "#ffe1f5"
+    },
+    {
+      "step": 200,
+      "hex": "#ffc1ec"
+    },
+    {
+      "step": 300,
+      "hex": "#ff92e2"
+    },
+    {
+      "step": 400,
+      "hex": "#e64bc4",
+      "brand": true
+    },
+    {
+      "step": 500,
+      "hex": "#d43db4"
+    },
+    {
+      "step": 600,
+      "hex": "#b60b98"
+    },
+    {
+      "step": 700,
+      "hex": "#8f0077"
+    },
+    {
+      "step": 800,
+      "hex": "#680056"
+    },
+    {
+      "step": 900,
+      "hex": "#47003a"
+    },
+    {
+      "step": 950,
+      "hex": "#2a0021"
+    }
+  ],
+  "companions": [
+    {
+      "name": "analogous-a",
+      "hue": "red",
+      "hex": "#f74e70",
+      "light": "#ffd0d4",
+      "deep": "#571a26",
+      "text": "#190915",
+      "why": "next to the brand colour on the wheel: calm, reads as one family"
+    },
+    {
+      "name": "analogous-b",
+      "hue": "magenta",
+      "hex": "#af6cfa",
+      "light": "#e5d5ff",
+      "deep": "#3c2558",
+      "text": "#190915",
+      "why": "the other neighbour"
+    },
+    {
+      "name": "complement",
+      "hue": "green",
+      "hex": "#00b06e",
+      "light": "#b8edcc",
+      "deep": "#003e23",
+      "text": "#190915",
+      "why": "opposite: the strongest contrast, use small"
+    },
+    {
+      "name": "split-a",
+      "hue": "lime",
+      "hex": "#75a700",
+      "light": "#d1e7b6",
+      "deep": "#263a00",
+      "text": "#190915",
+      "why": "near-opposite, softer than the complement"
+    },
+    {
+      "name": "split-b",
+      "hue": "teal",
+      "hex": "#00aba1",
+      "light": "#a8eee6",
+      "deep": "#003c38",
+      "text": "#190915",
+      "why": "the other near-opposite"
+    },
+    {
+      "name": "triad-a",
+      "hue": "yellow",
+      "hex": "#ab9400",
+      "light": "#eadfaa",
+      "deep": "#3c3300",
+      "text": "#190915",
+      "why": "a third of the wheel away: lively, three equal voices"
+    },
+    {
+      "name": "triad-b",
+      "hue": "cyan",
+      "hex": "#00a5c5",
+      "light": "#a9eafd",
+      "deep": "#003a46",
+      "text": "#190915",
+      "why": "the other third"
+    }
+  ],
+  "ramps": [
+    {
+      "name": "dusk",
+      "feel": "brand colour falling into its deep neighbour",
+      "stops": [
+        "#ffd1d1",
+        "#e64bc4",
+        "#660099",
+        "#15102f"
+      ]
+    },
+    {
+      "name": "dawn",
+      "feel": "light warm top, brand colour, soft opposite at the foot",
+      "stops": [
+        "#ffe0d7",
+        "#ff9bb6",
+        "#e64bc4",
+        "#7ecb9f"
+      ]
+    },
+    {
+      "name": "heat",
+      "feel": "three neighbours at full strength, no dark",
+      "stops": [
+        "#a98fff",
+        "#e64bc4",
+        "#ffaaa6",
+        "#ffddc5"
+      ]
+    },
+    {
+      "name": "deep",
+      "feel": "almost black with the brand colour glowing through",
+      "stops": [
+        "#190915",
+        "#530044",
+        "#e64bc4",
+        "#ffbcc7"
+      ]
+    },
+    {
+      "name": "prism",
+      "feel": "brand colour between two distant hues, for iridescent surfaces",
+      "stops": [
+        "#3abdee",
+        "#ab86f4",
+        "#e64bc4",
+        "#ffbc9b",
+        "#b7c874"
+      ]
+    },
+    {
+      "name": "mist",
+      "feel": "ground colour with a breath of the brand: for quiet backgrounds",
+      "stops": [
+        "#fcf3f9",
+        "#fcd8f0",
+        "#ffc6cf",
+        "#fcf3f9"
+      ]
+    }
+  ],
+  "against": [
+    {
+      "colour": "#FF0026",
+      "hue": "red",
+      "distance": 20.2
+    },
+    {
+      "colour": "#FC4C02",
+      "hue": "orange",
+      "distance": 22.2
+    },
+    {
+      "colour": "#0093E7",
+      "hue": "blue",
+      "distance": 28.7
+    },
+    {
+      "colour": "#0A84FF",
+      "hue": "blue",
+      "distance": 28.9
+    },
+    {
+      "colour": "#11A9ED",
+      "hue": "blue",
+      "distance": 29.6
+    },
+    {
+      "colour": "#FFDE00",
+      "hue": "yellow",
+      "distance": 42.9
+    },
+    {
+      "colour": "#16EC06",
+      "hue": "green",
+      "distance": 52.2
+    }
+  ],
+  "freeHues": [
+    {
+      "hue": 180,
+      "name": "teal",
+      "example": "#00a692"
+    },
+    {
+      "hue": 300,
+      "name": "violet",
+      "example": "#a072e6"
+    },
+    {
+      "hue": 330,
+      "name": "magenta",
+      "example": "#c763c0"
+    }
+  ],
+  "note": "Distance under 8 is the same colour to a customer, under 16 is too close. Pick companions that have a job; four colours with shares beat eight without."
+}
