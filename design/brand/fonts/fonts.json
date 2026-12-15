@@ -1,0 +1,62 @@
+[
+  {
+    "family": "Saira Extra Condensed",
+    "id": "saira-extra-condensed",
+    "weight": 800,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "fontsource (npm @fontsource/saira-extra-condensed)",
+    "ttf": "saira-extra-condensed-800.ttf",
+    "woff2": "saira-extra-condensed-800.woff2"
+  },
+  {
+    "family": "Saira Extra Condensed",
+    "id": "saira-extra-condensed",
+    "weight": 600,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "fontsource (npm @fontsource/saira-extra-condensed)",
+    "ttf": "saira-extra-condensed-600.ttf",
+    "woff2": "saira-extra-condensed-600.woff2"
+  },
+  {
+    "family": "Saira",
+    "id": "saira",
+    "weight": 400,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "fontsource (npm @fontsource/saira)",
+    "ttf": "saira-400.ttf",
+    "woff2": "saira-400.woff2"
+  },
+  {
+    "family": "Saira",
+    "id": "saira",
+    "weight": 500,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "fontsource (npm @fontsource/saira)",
+    "ttf": "saira-500.ttf",
+    "woff2": "saira-500.woff2"
+  },
+  {
+    "family": "Saira",
+    "id": "saira",
+    "weight": 600,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "fontsource (npm @fontsource/saira)",
+    "ttf": "saira-600.ttf",
+    "woff2": "saira-600.woff2"
+  },
+  {
+    "family": "Saira",
+    "id": "saira",
+    "weight": 700,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "fontsource (npm @fontsource/saira)",
+    "ttf": "saira-700.ttf",
+    "woff2": "saira-700.woff2"
+  }
+]

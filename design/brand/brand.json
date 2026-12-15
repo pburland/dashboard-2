@@ -1,0 +1,425 @@
+{
+  "name": "Taper",
+  "descriptor": "Ironman training, planned from your own data",
+  "place": "Arlington, Virginia (one athlete, on his phone)",
+  "lang": "en",
+  "seed": 2027,
+  "strategy": {
+    "audience": "One age-group triathlete training for IRONMAN 70.3 Happy Valley (May 23 2027) and IRONMAN Chattanooga (Sep 26 2027), opening the app on his iPhone before work, at the pool and at the gym.",
+    "category": "triathlon training app (a personal coach)",
+    "competitors": [
+      {
+        "name": "Garmin Connect",
+        "colour": "#11A9ED",
+        "look": "black screens, Garmin blue, data rings and tiles",
+        "source": "https://developer.garmin.com/brand-guidelines/connect"
+      },
+      {
+        "name": "WHOOP",
+        "colour": "#0093E7",
+        "look": "black and white, Strain blue, green / yellow / red recovery colours",
+        "source": "https://developer.whoop.com (Brand & Design Guidelines PDF)"
+      },
+      {
+        "name": "WHOOP recovery green",
+        "colour": "#16EC06",
+        "look": "the green of a good recovery score",
+        "source": "https://developer.whoop.com (Brand & Design Guidelines PDF)"
+      },
+      {
+        "name": "WHOOP recovery yellow",
+        "colour": "#FFDE00",
+        "look": "the yellow of a middling recovery",
+        "source": "https://developer.whoop.com (Brand & Design Guidelines PDF)"
+      },
+      {
+        "name": "WHOOP recovery red",
+        "colour": "#FF0026",
+        "look": "the red of a poor recovery",
+        "source": "https://developer.whoop.com (Brand & Design Guidelines PDF)"
+      },
+      {
+        "name": "Strava",
+        "colour": "#FC4C02",
+        "look": "one loud orange, white ground, social feed",
+        "source": "https://mobbin.com/colors/brand/strava"
+      },
+      {
+        "name": "The app today (iPhone default blue)",
+        "colour": "#0A84FF",
+        "look": "near-black, system blue, system fonts, tracked capital labels",
+        "source": "app/web/app.css"
+      },
+      {
+        "name": "TrainingPeaks",
+        "look": "blue and white, dense calendar and charts (no hex published that we could find)",
+        "source": "https://www.trainingpeaks.com"
+      },
+      {
+        "name": "Hevy",
+        "look": "blue on white and black (no hex published that we could find)",
+        "source": "https://www.hevyapp.com"
+      }
+    ],
+    "onliness": "The only training app that plans each week from one athlete's own Garmin, Oura and Hevy data, waits for his yes before anything reaches his watch, and narrows everything toward two race dates.",
+    "idea": "Everything narrows toward one start line.",
+    "personality": [
+      "exact, not cold",
+      "firm, not shouting",
+      "quiet, not sleepy"
+    ],
+    "proof": [
+      "Weekly plans are generated from the athlete's own Garmin, Oura and Hevy data (app/planning/generator.py)",
+      "Nothing goes to Garmin, the calendar or Hevy until the week is approved (app/approval.py)",
+      "Friel's periodisation: base, build, peak and taper toward the two race dates (app/planning/season.py, volume.py)",
+      "A health gate holds training after illness and brings it back gradually (app/health)"
+    ],
+    "promise": "You always know what today is for and how many days are left."
+  },
+  "logo": {
+    "type": "symbol+wordmark",
+    "idea": "Four weeks of falling volume, then race day: the taper, drawn as the app draws a week.",
+    "symbolIdea": "Four bars on a 64 grid stepping down from left to right (58, 46, 34, 22 units), each 11 wide with 2-unit rounded corners, and a dot of radius 4.5 on the baseline after them: four weeks of taper and the race. Bars are as thick as the wordmark's stem at lockup size.",
+    "custom": "The wordmark ends in the race-day dot: a circle exactly one stem wide sits on the baseline after the r, the same dot that ends the symbol. Tracking -10.",
+    "files": {
+      "primary": "logo/primary.svg",
+      "mono": "logo/mono.svg",
+      "reversed": "logo/reversed.svg",
+      "favicon": "logo/favicon.svg",
+      "symbol": "logo/symbol.svg"
+    },
+    "clearspace": "the width of one bar on every side",
+    "minSize": 72,
+    "never": [
+      "add a fifth bar or make the bars rise",
+      "move the dot off the baseline",
+      "set the name without its dot",
+      "put the symbol on a busy photo without a Night plate",
+      "recolour single bars"
+    ]
+  },
+  "colour": {
+    "palette": [
+      {
+        "name": "Teal",
+        "hex": "#2fd3b0",
+        "role": "brand",
+        "share": 16,
+        "use": "the symbol, the countdown number, the one main button, the bike line, the race-day dot"
+      },
+      {
+        "name": "Night",
+        "hex": "#00140e",
+        "role": "ink",
+        "share": 46,
+        "use": "the app's ground and every dark plate; ink on light grounds"
+      },
+      {
+        "name": "Paper",
+        "hex": "#eff8f5",
+        "role": "ground",
+        "share": 22,
+        "use": "text on Night, light grounds in print, the run line"
+      },
+      {
+        "name": "Deep",
+        "hex": "#004638",
+        "role": "support",
+        "share": 6,
+        "use": "cards and plates on Night, the logo on light grounds (as #007e67)"
+      },
+      {
+        "name": "Pool",
+        "hex": "#31cce1",
+        "role": "accent",
+        "share": 4,
+        "use": "swim only: the swim line, swim sets"
+      },
+      {
+        "name": "Iron",
+        "hex": "#bba7ff",
+        "role": "accent",
+        "share": 3,
+        "use": "lifting only: the strength line, the lifting card"
+      },
+      {
+        "name": "Flare",
+        "hex": "#f4a066",
+        "role": "accent",
+        "share": 2,
+        "use": "race day only: the race date, the race card, the race-week poster"
+      },
+      {
+        "name": "Hold",
+        "hex": "#fd9690",
+        "role": "accent",
+        "share": 1,
+        "use": "health hold and stop messages only"
+      }
+    ],
+    "pairs": [
+      {
+        "fg": "#eff8f5",
+        "bg": "#00140e",
+        "use": "text"
+      },
+      {
+        "fg": "#2fd3b0",
+        "bg": "#00140e",
+        "use": "text"
+      },
+      {
+        "fg": "#00140e",
+        "bg": "#2fd3b0",
+        "use": "text"
+      },
+      {
+        "fg": "#00140e",
+        "bg": "#eff8f5",
+        "use": "text"
+      },
+      {
+        "fg": "#eff8f5",
+        "bg": "#004638",
+        "use": "text"
+      },
+      {
+        "fg": "#31cce1",
+        "bg": "#00140e",
+        "use": "text"
+      },
+      {
+        "fg": "#bba7ff",
+        "bg": "#00140e",
+        "use": "text"
+      },
+      {
+        "fg": "#f4a066",
+        "bg": "#00140e",
+        "use": "text"
+      },
+      {
+        "fg": "#fd9690",
+        "bg": "#00140e",
+        "use": "text"
+      }
+    ]
+  },
+  "type": {
+    "display": {
+      "family": "Saira Extra Condensed",
+      "weight": 800,
+      "licence": "OFL-1.1",
+      "files": [
+        "fonts/saira-extra-condensed-800.ttf",
+        "fonts/saira-extra-condensed-600.ttf"
+      ],
+      "tracking": "-0.01em",
+      "chosenFrom": [
+        "Saira Extra Condensed",
+        "Sofia Sans Extra Condensed",
+        "Big Shoulders Display",
+        "Barlow Condensed",
+        "League Gothic",
+        "Antonio",
+        "Archivo Narrow",
+        "Tomorrow",
+        "Anybody",
+        "Chivo",
+        "Young Serif"
+      ],
+      "why": "Tall, narrow and squared-off like a race number: the countdown (287) stays huge on a phone, and its flat-ended a, p and e set the bars' flat tops."
+    },
+    "text": {
+      "family": "Saira",
+      "weight": 400,
+      "licence": "OFL-1.1",
+      "files": [
+        "fonts/saira-400.ttf",
+        "fonts/saira-500.ttf",
+        "fonts/saira-600.ttf",
+        "fonts/saira-700.ttf"
+      ]
+    },
+    "sample": "287 days. Everything narrows to Sep 26."
+  },
+  "gradients": [
+    {
+      "name": "First light",
+      "type": "linear",
+      "angle": 180,
+      "stops": [
+        {
+          "hex": "#00140e",
+          "at": 0
+        },
+        {
+          "hex": "#00372c",
+          "at": 46
+        },
+        {
+          "hex": "#2fd3b0",
+          "at": 86
+        },
+        {
+          "hex": "#79e4ef",
+          "at": 100
+        }
+      ],
+      "grain": 0.3,
+      "use": "the cover, the key visual, the Today header at dawn"
+    },
+    {
+      "name": "Night plate",
+      "type": "radial",
+      "centre": [
+        24,
+        12
+      ],
+      "stops": [
+        {
+          "hex": "#004638",
+          "at": 0
+        },
+        {
+          "hex": "#00140e",
+          "at": 72
+        }
+      ],
+      "grain": 0.26,
+      "use": "every dark card and plate, the app icon"
+    },
+    {
+      "name": "Race morning",
+      "type": "mesh",
+      "base": "#00140e",
+      "points": [
+        {
+          "hex": "#2fd3b0",
+          "x": 22,
+          "y": 28,
+          "size": 55
+        },
+        {
+          "hex": "#f4a066",
+          "x": 82,
+          "y": 84,
+          "size": 42
+        }
+      ],
+      "grain": 0.3,
+      "use": "race-week surfaces only: the race card, the race-week poster"
+    }
+  ],
+  "element": {
+    "name": "The taper",
+    "what": "Bars stepping down from left to right into one dot. In the app it is real data: the weeks left before a race, or a week's hours, drawn as the symbol draws them.",
+    "rule": "Always steps down toward one dot; the dot always means race day (or today on a weekly chart); always real numbers, never decoration; one per screen or surface.",
+    "file": "element/taper.svg"
+  },
+  "voice": {
+    "tagline": "Everything narrows to race day.",
+    "principles": [
+      {
+        "we": "Exact",
+        "not": "Vague or hyped",
+        "example": "Easy swim, 60 min, 4:30 PM. CSS 1:52 per 100 yd."
+      },
+      {
+        "we": "Firm",
+        "not": "Shouting or cute",
+        "example": "Resting HR is 6 over baseline. Today is easy, and that is the plan."
+      },
+      {
+        "we": "Quiet",
+        "not": "Chatty",
+        "example": "Week of Dec 14 is ready. Approve it and it goes to your watch."
+      }
+    ],
+    "lines": {
+      "headline": "287 days. Everything narrows to Sep 26.",
+      "about": "Taper plans your week from your Garmin, Oura and Hevy data, waits for your yes, then sends it to your watch, your calendar and Hevy. Every week steps down toward the start line.",
+      "button": "Approve the week",
+      "closed": "Garmin didn't answer. Your week is saved and will send at 6 AM.",
+      "phone": "Today: easy swim at 4:30, lift at 5:45."
+    },
+    "words": {
+      "use": [
+        "today",
+        "the week",
+        "race day",
+        "approve",
+        "easy",
+        "hold"
+      ],
+      "never": [
+        "crush",
+        "beast mode",
+        "journey",
+        "unlock",
+        "elevate",
+        "AI-powered"
+      ]
+    }
+  },
+  "imagery": {
+    "idea": "First light on the three places of the sport: still water, an empty road, the wrist. Cool light, deep blue-green shadows, and one thing in Teal.",
+    "rule": "Pictures are cool and quiet, in first light; the only saturated colour in a frame is Teal (or Flare on race surfaces). The road picture stays in natural colour.",
+    "model": "manual:grok",
+    "style": "Photograph in cool first light: one soft key light from the upper left, deep blue-green shadows that never go to pure black, matte surfaces, fine film grain, slight halation on the brightest highlights; quiet, early and exact.",
+    "shots": [
+      {
+        "id": "symbol3d",
+        "kind": "symbol3d",
+        "subject": "The attached shape as one solid object machined from teal anodised aluminium, like a bicycle part: four upright bars of falling height and a ball beside them, standing on their lower edge on a dark floor, softly lit from the upper left, centred with room around it",
+        "ground": "Night #00140E",
+        "ratio": "16:9",
+        "ref": "logo/png/symbol.png"
+      },
+      {
+        "id": "lake",
+        "kind": "world",
+        "subject": "A still lake before sunrise, one orange swim buoy far out on the water in the right third, low wooded hills along the far shore, a wide band of quiet sky above, seen from the shore at water level",
+        "ratio": "16:9"
+      },
+      {
+        "id": "road",
+        "kind": "world",
+        "subject": "One cyclist seen from behind, small in a wide frame, riding away on an empty two-lane road through rolling wooded hills at first light; the road runs straight away from the camera; the upper half of the frame is quiet sky",
+        "ratio": "16:9",
+        "straight": true
+      },
+      {
+        "id": "phone",
+        "kind": "object",
+        "subject": "One hand holding a plain black smartphone upright, seen exactly from the front, the screen blank and black and filling most of the phone, the hand at the bottom edge, centred with room around it",
+        "ground": "Night #00140E",
+        "ratio": "4:5"
+      },
+      {
+        "id": "bottle",
+        "kind": "object",
+        "subject": "One blank matte white cycling water bottle with a black cap, standing upright, seen exactly from the front, centred with room around it, no print on it",
+        "ground": "Deep #004638",
+        "ratio": "4:5"
+      },
+      {
+        "id": "watch",
+        "kind": "scene",
+        "subject": "Close: a forearm resting on the aerobars of a road bike, a plain black sports watch on the wrist with a blank dark face, no person's face in the frame",
+        "ratio": "1:1"
+      },
+      {
+        "id": "wall",
+        "kind": "scene",
+        "subject": "Two blank white sheets of paper pasted side by side on a painted concrete wall beside an indoor pool, seen exactly front-on, slightly wrinkled, lit from the upper left",
+        "ratio": "16:9"
+      }
+    ]
+  },
+  "assumed": [
+    "\"The teal colour in Lookout\" read as the teal shown in the Patrol direction (#2fd3b0); Lookout itself was violet.",
+    "The app stays dark (Patrick: keep dark mode), so Night is the working ground and Paper the text colour.",
+    "Swim, lift, race day and health holds keep their own colours inside the palette because the app already codes sessions by colour."
+  ]
+}
