@@ -88,8 +88,8 @@ def _from_library(code: str, css) -> dict:
              "target": _target(z, css)} for r, n, a, u, z, rs, c in w["steps"]]
     head = f"{code} · {w['name']} · {w['yd']:,} yd" + (f" + {w['minutes']} min" if w.get("minutes") else "") \
         + f". {w['about']}"
-    return {"code": code, "name": w["name"], "unit": "yd", "total": w["yd"], "sets": sets,
-            "lines": [head] + [_line(s) for s in sets]}
+    return {"code": code, "name": w["name"], "unit": "yd", "total": w["yd"], "sets": sets, "head": head,
+            "minutes": round(lib.minutes(code, css)), "lines": [head] + [_line(s) for s in sets]}
 
 
 def _test(css) -> dict:
@@ -102,6 +102,7 @@ def _test(css) -> dict:
     sets = [{"role": r, "reps": n, "amount": a, "unit": u, "zone": z, "rest": rs, "cue": c,
              "target": _target(z, css)} for r, n, a, u, z, rs, c in steps]
     return {"code": "TEST", "name": "Friel 1000 time trial", "unit": "yd", "total": 1800, "sets": sets,
+            "head": "Swim test · Friel 1000 time trial · 1,800 yd. T-pace = 1000 time ÷ 10; it sets every swim pace.",
             "lines": ["Swim test · Friel 1000 time trial · 1,800 yd. T-pace = 1000 time ÷ 10; it sets every swim "
                       "pace."] + [_line(s) for s in sets]}
 
@@ -170,5 +171,16 @@ def attach(sessions: list[dict], conn=None) -> None:
             st = dict(s.get("structure") or {})
             extra = [x for x in (st.get("steps") or []) if x.startswith(("Where:", "Never alone", "Wear"))]
             st["swim"] = sw
-            st["steps"] = sw["lines"] + extra
+            # The set's name is a heading, not step 1, so the card's numbers match the watch's steps
+            # (Patrick, Dec 15 2026).
+            head = sw.get("head")
+            st["swim_head"] = head
+            st["steps"] = (sw["lines"][1:] if head else sw["lines"]) + extra
+            if sw.get("minutes"):
+                s["duration_min"] = max(sw["minutes"], 15)       # the set's real length at his pace
+            hard = any(x["zone"] in ("thr", "css", "fast", "sprint", "tt") for x in sw["sets"] if x["role"] == "swim")
+            if hard and st.get("brief"):
+                st["brief"] = st["brief"].replace(
+                    "Keep it easy: you should be able to talk in full sentences.",
+                    "The main set is steady, not easy: hold each step's pace, form first.")
             s["structure"] = st

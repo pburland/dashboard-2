@@ -142,6 +142,7 @@ function sessionCard(s) {
   (st.steps || []).forEach(x => lines.push(esc(x)));
   if (st.fuel) lines.push(`Fuel: ${esc(st.fuel)}`);
   if (st.walk_breaks) lines.push('Walk breaks are fine');
+  if (st.swim_head) body += `<div class="set-head">${esc(st.swim_head)}</div>`;
   if (lines.length) body += `<ol class="steps">${lines.map(l => `<li>${l}</li>`).join('')}</ol>`;
   if (st.exercises) body += `<table class="ex">${st.exercises.map(([n, r, w]) =>
       `<tr><td class="t">${esc(n)}</td><td>${esc(r)}</td><td class="t muted">${esc(w)}</td></tr>`).join('')}</table>`;

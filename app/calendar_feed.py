@@ -50,7 +50,7 @@ def _summary(s: dict) -> str:
 
 def _description(s: dict) -> str:
     st = s.get("structure") or {}
-    parts = [st.get("brief") or "", "\n".join(st.get("steps") or []),
+    parts = [st.get("brief") or "", st.get("swim_head") or "", "\n".join(st.get("steps") or []),
              f"Fuel: {st['fuel']}" if st.get("fuel") else "", s.get("notes") or ""]
     lifts = st.get("exercises") or []
     if lifts:
