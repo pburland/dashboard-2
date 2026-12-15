@@ -5,8 +5,9 @@
 
 const TOKEN_KEY = 'training.token';
 const CACHE_KEY = 'training.cache.';
-const KIND = {run: ['Run', 'var(--blue)'], long: ['Long run', 'var(--blue)'], strength: ['Strength', 'var(--pink)'],
-              swim: ['Swim', 'var(--teal)'], bike: ['Bike', 'var(--teal)'], rest: ['Rest', 'var(--muted)']};
+// Sport colours from the Taper palette: run Paper, bike Teal, swim Pool, lifting Iron.
+const KIND = {run: ['Run', 'var(--paper)'], long: ['Long run', 'var(--paper)'], strength: ['Strength', 'var(--iron)'],
+              swim: ['Swim', 'var(--pool)'], bike: ['Bike', 'var(--teal)'], rest: ['Rest', 'var(--muted)']};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const D = s => new Date(String(s).slice(0, 10) + 'T00:00:00Z');
@@ -402,17 +403,16 @@ function statusLine(h, phase) {
 }
 
 function renderToday(t, cached) {
-  if (t.athlete?.name) document.querySelector('header h1').textContent = t.athlete.name;
   if (t.athlete?.assistant) { document.querySelector('[data-tab=ask]').textContent = t.athlete.assistant; store('training.assistant', t.athlete.assistant); }
   $('hdrdate').textContent = fmt(t.today, {weekday: 'short', month: 'short', day: 'numeric'}).toUpperCase();
   $('hdrplace').textContent = t.where && t.where.away ? `${t.where.place} time` : 'server clock';
   $('phase').textContent = (t.phase.name ? `${t.phase.name} · ends ${fmt(t.phase.end, {month: 'short', day: 'numeric'})}` : '')
     + (t.where && t.where.away ? ` · ${t.where.place}` : '');
   $('goals').innerHTML = t.races.map((r, i) => `<div class="goal${i === 0 ? ' primary' : ''}">
-      <span class="bar" style="background:${['var(--blue)', 'var(--green)', 'var(--orange)'][i] || 'var(--muted)'}"></span>
-      <div class="badge">Goal #${r.priority} · ${esc(r.distance)}${r.status === 'uncertain' ? ' · uncertain' : ''}</div>
+      <div class="badge">${r.priority === 1 ? 'A race' : 'B race'}, ${esc(r.distance === '140.6' ? 'Ironman' : r.distance)}${r.status === 'uncertain' ? ', uncertain' : ''}</div>
       <div class="days">${r.days_until}<small>days</small></div>
-      <div class="name">${esc(r.name.replace('IRONMAN ', 'IM '))}</div>
+      <div class="name">${esc(r.name.replace('IRONMAN 70.3 ', '').replace('IRONMAN ', ''))}</div>
+      <div class="when">${esc(fmt(r.race_date, {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'}))}</div>
       <div class="meta">${r.goal_time ? 'Goal ' + esc(hm(r.goal_time)) : 'Goal: finish strong'}${r.stretch_time ? ' · stretch ' + esc(hm(r.stretch_time)) : ''}</div></div>`).join('');
   const OFF = ['skipped', 'replaced'];
   const sessions = t.sessions.filter(s => !s.suppressed && !OFF.includes(s.status));
@@ -639,17 +639,17 @@ function lineChart({series, yfmt = v => v, invert = false, H = 160, xs}) {
   let g = '';
   for (let i = 0; i <= 3; i++) {
     const v = lo + (hi - lo) * i / 3;
-    g += `<line x1="${L}" x2="${W - R}" y1="${py(v)}" y2="${py(v)}" stroke="#2c2c2e"/><text x="${L - 6}" y="${py(v) + 4}" fill="#86868b" font-size="10" text-anchor="end">${esc(yfmt(v))}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${py(v)}" y2="${py(v)}" stroke="rgba(239,248,245,.08)"/><text x="${L - 6}" y="${py(v) + 4}" fill="#7f9a92" font-size="10" text-anchor="end">${esc(yfmt(v))}</text>`;
   }
   [xs[0], xs[Math.floor(xs.length / 2)], xs.at(-1)].forEach((d, i) =>
-    g += `<text x="${px(d)}" y="${H - 6}" fill="#86868b" font-size="10" text-anchor="${['start', 'middle', 'end'][i]}">${esc(fmt(d, {month: 'short', day: 'numeric'}))}</text>`);
+    g += `<text x="${px(d)}" y="${H - 6}" fill="#7f9a92" font-size="10" text-anchor="${['start', 'middle', 'end'][i]}">${esc(fmt(d, {month: 'short', day: 'numeric'}))}</text>`);
   series.forEach(s => {
     if (s.dots) s.pts.forEach(p => g += `<circle cx="${px(p.x).toFixed(1)}" cy="${py(p.y).toFixed(1)}" r="3" fill="${s.color}" opacity=".45"><title>${esc(p.label)}</title></circle>`);
     if (s.line && s.pts.length > 1) {
       g += `<polyline points="${s.pts.map(p => `${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
       s.pts.forEach(p => g += `<circle cx="${px(p.x).toFixed(1)}" cy="${py(p.y).toFixed(1)}" r="9" fill="transparent"><title>${esc(p.label)}</title></circle>`);
       const last = s.pts.at(-1);
-      if (s.name) g += `<text x="${px(last.x) + 6}" y="${py(last.y) + 4}" fill="#aeaeb2" font-size="10">${esc(s.name)}</text>`;
+      if (s.name) g += `<text x="${px(last.x) + 6}" y="${py(last.y) + 4}" fill="#b4ccc4" font-size="10">${esc(s.name)}</text>`;
     }
   });
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.map(s => s.name || '').join(', '))}">${g}</svg></div>`;
@@ -662,14 +662,14 @@ function loadCard(ld) {
   if (!d.length || !d.some(x => x.fitness > 0)) return '<section class="card"><div class="label">Fitness and fatigue</div><p class="muted">Not enough workouts with heart rate yet.</p></section>';
   const xs = d.map(x => x.day), now = d.at(-1), then = d[Math.max(0, d.length - 29)];
   const chart = lineChart({xs, series: [
-    {name: 'Fitness', color: '#0a84ff', line: true, pts: d.map(x => ({x: x.day, y: x.fitness, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fitness ${x.fitness}`}))},
-    {name: 'Fatigue', color: '#c86e08', line: true, pts: d.map(x => ({x: x.day, y: x.fatigue, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fatigue ${x.fatigue}`}))}],
+    {name: 'Fitness', color: '#2fd3b0', line: true, pts: d.map(x => ({x: x.day, y: x.fitness, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fitness ${x.fitness}`}))},
+    {name: 'Fatigue', color: '#fd9690', line: true, pts: d.map(x => ({x: x.day, y: x.fatigue, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fatigue ${x.fatigue}`}))}],
     yfmt: v => Math.round(v)});
   const df = now.fitness - then.fitness;
   const form = now.form > 5 ? 'fresh' : now.form < -10 ? 'carrying fatigue' : 'normal training load';
   return `<section class="card"><div class="label">Fitness and fatigue</div>
     <div class="row"><div class="stat"><div class="v">${now.form > 0 ? '+' : ''}${Math.round(now.form)}</div><div class="n">form today (fitness − fatigue): ${form}</div></div></div>
-    ${chart}<div class="legend" style="margin-top:6px"><span><i style="background:#0a84ff"></i>Fitness (6-week average)</span><span><i style="background:#c86e08"></i>Fatigue (1-week average)</span></div>
+    ${chart}<div class="legend" style="margin-top:6px"><span><i style="background:#2fd3b0"></i>Fitness (6-week average)</span><span><i style="background:#fd9690"></i>Fatigue (1-week average)</span></div>
     <div class="n4m">Fitness is ${df >= 0 ? 'up' : 'down'} ${Math.abs(df).toFixed(1)} over 4 weeks. Interpret with caution: built from heart-rate load (swims without HR count as zero) until per-sport scores are added.</div></section>`;
 }
 
@@ -679,8 +679,8 @@ function weightCard(w) {
   const xs = d.map(x => x.day), now = d.at(-1), then = d[Math.max(0, d.length - 15)];
   const perWk = (now.avg7 - then.avg7) / Math.max(1, (Date.parse(now.day) - Date.parse(then.day)) / 6048e5);
   const chart = lineChart({xs, series: [
-    {color: '#0a84ff', dots: true, pts: d.filter(x => x.weighed != null).map(x => ({x: x.day, y: x.weighed, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${x.weighed} lb`}))},
-    {color: '#0a84ff', line: true, pts: d.map(x => ({x: x.day, y: x.avg7, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 7-day average ${x.avg7} lb`}))}],
+    {color: '#2fd3b0', dots: true, pts: d.filter(x => x.weighed != null).map(x => ({x: x.day, y: x.weighed, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${x.weighed} lb`}))},
+    {color: '#2fd3b0', line: true, pts: d.map(x => ({x: x.day, y: x.avg7, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 7-day average ${x.avg7} lb`}))}],
     yfmt: v => v.toFixed(1)});
   return `<section class="card"><div class="label">Body weight · 7-day average</div>
     <div class="row"><div class="stat"><div class="v">${now.avg7}<small> lb</small></div><div class="n">${perWk <= 0 ? 'down' : 'up'} ${Math.abs(perWk).toFixed(1)} lb a week over 2 weeks</div></div></div>
@@ -692,8 +692,8 @@ function efficiencyCard(e) {
   if (r.length < 2) return `<section class="card"><div class="label">Running pace at ${e.hr} bpm</div><p class="muted">Needs a few flat, easy runs of 20+ minutes with heart rate.</p></section>`;
   const xs = r.map(x => x.day), now = r.at(-1), then = r.find(x => Date.parse(x.day) >= Date.parse(now.day) - 28 * 864e5) || r[0];
   const chart = lineChart({xs, invert: true, series: [
-    {color: '#0a84ff', dots: true, pts: r.map(x => ({x: x.day, y: x.pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${pace(x.pace_s)}/mi at ${e.hr} bpm`}))},
-    {color: '#0a84ff', line: true, pts: r.map(x => ({x: x.day, y: x.rolling_pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 4-week average ${pace(x.rolling_pace_s)}/mi`}))}],
+    {color: '#2fd3b0', dots: true, pts: r.map(x => ({x: x.day, y: x.pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${pace(x.pace_s)}/mi at ${e.hr} bpm`}))},
+    {color: '#2fd3b0', line: true, pts: r.map(x => ({x: x.day, y: x.rolling_pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 4-week average ${pace(x.rolling_pace_s)}/mi`}))}],
     yfmt: v => pace(v)});
   const diff = then.rolling_pace_s - now.rolling_pace_s;
   const verdict = Math.abs(diff) < 5 ? 'holding steady' : diff > 0 ? `${diff} s/mi faster than 4 weeks ago: aerobic fitness improving` : `${-diff} s/mi slower than 4 weeks ago: fatigue, heat or lost fitness`;
@@ -807,12 +807,12 @@ async function renderTrends() {
     const wk = data.weekly_run_mi, max = Math.max(10, ...wk.map(w => Math.max(w.actual, w.planned || 0)));
     const W = 380, H = 190, L = 24, B = 22, T = 8, bw = (W - L) / wk.length, y = v => T + (H - T - B) * (1 - v / max);
     let g = '';
-    [0, 10, 20, 30, 40].filter(v => v <= max).forEach(v => g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#2c2c2e"/><text x="${L - 6}" y="${y(v) + 4}" fill="#86868b" font-size="11" text-anchor="end">${v}</text>`);
+    [0, 10, 20, 30, 40].filter(v => v <= max).forEach(v => g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(239,248,245,.08)"/><text x="${L - 6}" y="${y(v) + 4}" fill="#7f9a92" font-size="11" text-anchor="end">${v}</text>`);
     wk.forEach((w, i) => {
       const cx = L + bw * i + bw / 2, width = bw * .56, x = cx - width / 2;
-      if (w.actual > 0) g += `<rect x="${x}" y="${y(w.actual)}" width="${width}" height="${y(0) - y(w.actual)}" rx="3" fill="#0a84ff"><title>${w.week}: ${w.actual} mi</title></rect>`;
-      if (w.planned != null) g += `<line x1="${x - 3}" x2="${x + width + 3}" y1="${y(w.planned)}" y2="${y(w.planned)}" stroke="#64d2ff" stroke-width="2"><title>planned ${w.planned} mi</title></line>`;
-      if (i % 2 === 0) g += `<text x="${cx}" y="${H - 6}" fill="#86868b" font-size="10" text-anchor="middle">${fmt(w.week, {month: 'short', day: 'numeric'})}</text>`;
+      if (w.actual > 0) g += `<rect x="${x}" y="${y(w.actual)}" width="${width}" height="${y(0) - y(w.actual)}" rx="3" fill="#2fd3b0"><title>${w.week}: ${w.actual} mi</title></rect>`;
+      if (w.planned != null) g += `<line x1="${x - 3}" x2="${x + width + 3}" y1="${y(w.planned)}" y2="${y(w.planned)}" stroke="var(--paper)" stroke-opacity=".7" stroke-width="2"><title>planned ${w.planned} mi</title></line>`;
+      if (i % 2 === 0) g += `<text x="${cx}" y="${H - 6}" fill="#7f9a92" font-size="10" text-anchor="middle">${fmt(w.week, {month: 'short', day: 'numeric'})}</text>`;
     });
     const b = data.bench, last = b.at(-1);
     const rp = data.rpe7 || [];
@@ -822,7 +822,7 @@ async function renderTrends() {
       const px = d => 24 + (RW - 30) * (Date.parse(d) - x0) / (x1 - x0), py = v => 8 + (RH - 28) * (1 - (v - 1) / 9);
       const pts = rp.map(r => `${px(r.day).toFixed(1)},${py(r.rpe7).toFixed(1)}`).join(' ');
       rpeSvg = `<div class="chart"><svg viewBox="0 0 ${RW} ${RH}" role="img" aria-label="7-day average RPE">
-        ${[2, 5, 8].map(v => `<line x1="24" x2="${RW}" y1="${py(v)}" y2="${py(v)}" stroke="#2c2c2e"/><text x="18" y="${py(v) + 4}" fill="#86868b" font-size="11" text-anchor="end">${v}</text>`).join('')}
+        ${[2, 5, 8].map(v => `<line x1="24" x2="${RW}" y1="${py(v)}" y2="${py(v)}" stroke="rgba(239,248,245,.08)"/><text x="18" y="${py(v) + 4}" fill="#7f9a92" font-size="11" text-anchor="end">${v}</text>`).join('')}
         <polyline points="${pts}" fill="none" stroke="#ff9f0a" stroke-width="2"/></svg></div>
         <div class="n4m">Latest: ${rp.at(-1).rpe7} (7-day average). Easy weeks should sit around 3-5.</div>`;
     }
@@ -975,10 +975,20 @@ async function loadApproval() {
     $('approvalcard')?.remove();
     if (data.approved_at || !data.sessions.length) return;
     const day = d => fmt(d, {weekday: 'short', month: 'short', day: 'numeric'});
-    const rows = data.sessions.map(s => `<li><b>${esc(day(s.date))}</b> · ${esc(s.label || 'any time')} · ${esc(s.title)}${s.duration_min ? ` (${Math.round(s.duration_min)} min)` : ''}</li>`).join('');
+    // One row per day (date box + sessions), like Next 4 days, so dates never wrap.
+    const byDay = {};
+    data.sessions.forEach(s => (byDay[String(s.date).slice(0, 10)] ||= []).push(s));
+    const rows = Object.entries(byDay).map(([d, ss]) => `<div class="n4">
+      <div class="n4d"><span>${fmt(d, {weekday: 'short'})}</span><b>${fmt(d, {day: 'numeric'})}</b></div>
+      <div class="n4s">${ss.map(s => {
+        const color = KIND[kindOf(s)]?.[1] || 'var(--muted)';
+        const meta = [s.label || 'any time', s.duration_min ? `${Math.round(s.duration_min)} min` : ''].filter(Boolean).join(' · ');
+        return `<div class="n4row"><span class="kbar" style="background:${color}"></span>
+          <div><div class="n4t">${esc(s.title)}</div><div class="n4m">${esc(meta)}</div></div></div>`;
+      }).join('')}</div></div>`).join('');
     const anchor = $('statuslight');
     (anchor ? anchor : $('today')).insertAdjacentHTML(anchor ? 'afterend' : 'afterbegin', `<section class="card" id="approvalcard"><div class="label">Approve the week of ${esc(fmt(data.week_start, {month: 'short', day: 'numeric'}))}</div>
-      <ul class="crit" style="margin:6px 0 10px">${rows}</ul>
+      <div style="margin:6px 0 12px">${rows}</div>
       ${data.timing_note ? `<div class="n4m">Times: ${esc(data.timing_note)}</div>` : ''}
       ${(data.lift_swaps || []).length ? `<div class="n4m"><b>Lift swaps this week</b> (approving makes them):<ul class="crit">${data.lift_swaps.map(x => `<li>${esc(x.from)} → <b>${esc(x.to)}</b>: ${esc(x.reason)}</li>`).join('')}</ul>
         <label><input type="checkbox" id="keeplifts"> Keep my current lifts instead</label></div>` : ''}
@@ -1019,7 +1029,7 @@ async function turnOnNotifications() {
 async function renderNotifPanel() {
   const el = $('notifpanel');
   if (isIOS && !isStandalone()) {
-    el.innerHTML = `<section class="card"><div class="label">Notifications</div><p style="margin:0">On iPhone, notifications only work from the Home Screen app: tap Share, then <b>Add to Home Screen</b>, then open Training from your Home Screen and come back here.</p></section>`;
+    el.innerHTML = `<section class="card"><div class="label">Notifications</div><p style="margin:0">On iPhone, notifications only work from the Home Screen app: tap Share, then <b>Add to Home Screen</b>, then open Taper from your Home Screen and come back here.</p></section>`;
     return;
   }
   if (!('Notification' in window) || !('PushManager' in window)) {

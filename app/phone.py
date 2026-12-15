@@ -17,8 +17,9 @@ import hmac
 from datetime import date, timedelta
 
 MIN_LB, MAX_LB = 80.0, 400.0
-STATUS = {"clear": ("Clear to train", "#30d158"), "caution": ("Take it easy", "#ff9f0a"),
-          "return": ("Comeback", "#0a84ff"), "hold": ("Health hold", "#ff453a")}
+# Taper palette: Teal clear, Paper comeback, Hold coral for caution and holds.
+STATUS = {"clear": ("Clear to train", "#2fd3b0"), "caution": ("Take it easy", "#fd9690"),
+          "return": ("Comeback", "#eff8f5"), "hold": ("Health hold", "#fd9690")}
 
 
 def key(admin_token: str) -> str:
@@ -28,7 +29,7 @@ def key(admin_token: str) -> str:
 def widget(t: dict) -> dict:
     """The widget's view of Today (``t`` = app.today.build output)."""
     h = t["health"]
-    word, color = STATUS.get(h["status"], ("", "#8e8e93"))
+    word, color = STATUS.get(h["status"], ("", "#7f9a92"))
     if h["status"] == "return" and h.get("comeback"):
         word = f"Comeback day {h['comeback']['day']}/{h['comeback']['days']}"
     off = ("skipped", "replaced")

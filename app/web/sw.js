@@ -1,7 +1,8 @@
 // App shell cache. API data is cached by app.js (localStorage), so the
 // service worker never caches /api/* or /admin/*.
-const VERSION = 'training-v30';
-const SHELL = ['/', '/static/app.css', '/static/app.js', '/static/icon-192.png', '/manifest.webmanifest'];
+const VERSION = 'training-v31';
+const SHELL = ['/', '/static/app.css', '/static/app.js', '/static/icon-192.png', '/static/logo.svg',
+               '/static/fonts/saira-extra-condensed-800.woff2', '/static/fonts/saira-400.woff2', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -24,7 +25,7 @@ self.addEventListener('fetch', e => {
 
 // ── phone notifications ──────────────────────────────────────────────────
 self.addEventListener('push', e => {
-  let m = {title: 'Training', body: '', url: '/'};
+  let m = {title: 'Taper', body: '', url: '/'};
   try { m = Object.assign(m, e.data.json()); } catch {}
   e.waitUntil(self.registration.showNotification(m.title, {
     body: m.body, tag: m.tag || undefined, icon: '/static/icon-192.png', badge: '/static/icon-192.png',

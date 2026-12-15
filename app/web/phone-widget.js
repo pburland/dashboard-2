@@ -43,7 +43,7 @@ function text(stack, s, size, color, bold) {
 
 function build(d, family) {
   const w = new ListWidget();
-  w.backgroundColor = new Color("#1c1c1e");
+  w.backgroundColor = new Color("#00140e");
   w.url = OPEN_URL;
   w.setPadding(12, 12, 12, 12);
   const head = w.addStack();
@@ -128,7 +128,7 @@ function errorWidget(msg) {
     return w;
   }
   const w = new ListWidget();
-  w.backgroundColor = new Color("#1c1c1e");
+  w.backgroundColor = new Color("#00140e");
   w.url = OPEN_URL;
   text(w, "Training", 13, Color.white(), true);
   w.addSpacer(4);
