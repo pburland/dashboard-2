@@ -152,6 +152,8 @@ class Rec:
     bodyweight: bool = False
     role: str = ""                                    # top / volume / acc / neck
     last: str = ""                                    # last week from Hevy, e.g. "135 × 5 @ RPE 7"
+    plates: str = ""                                  # barbell: the plates per side (app/plates.py)
+    max_lb: float | None = None                       # a ceiling the load must not pass (the cut cap)
 
     def line(self) -> str:
         load = ("bodyweight" if self.bodyweight else "a weight you choose") if self.load_lb is None \
@@ -283,11 +285,16 @@ def _top(lift: Lift, weeks, ws: date, cutting: bool, n_sets: int, flags: list[st
             note += f"; last top set {top['weight_lb']:g} × {top['reps']} @ RPE {float(top['rpe']):g}"
         if cutting and load > top["weight_lb"] + CUT_CAP_LB:
             load = top["weight_lb"] + CUT_CAP_LB
+        cap = top["weight_lb"] + CUT_CAP_LB if cutting else None
+    else:
+        cap = None
     if len(series) >= 4 and series[-1] <= series[-4]:
         flags.append(f"{lift.exercise}: e1RM trend flat or falling for 3 weeks.")
+    raw = load
     load = round_to(load)
-    return Rec(lift.exercise, n_sets, str(reps), load, lift.rpe, note,
-               _backoff(lift, reps, load))
+    r = Rec(lift.exercise, n_sets, str(reps), load, lift.rpe, note, _backoff(lift, reps, load), max_lb=cap)
+    r.target_lb = raw
+    return r
 
 
 def _volume(lift: Lift, weeks, ws: date, n_sets: int) -> Rec:
@@ -441,6 +448,10 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
                     r.backoff = (max(1, r.backoff[0] // 2), r.backoff[1], r.backoff[2])
                 if r.rpe:
                     r.rpe = min(r.rpe, 7.0)
+    from app import plates
+    for recs in plan.days.values():
+        for r in recs:
+            plates.fit(r)                       # barbell loads you can build; back-offs by pulling plates
     return plan
 
 

@@ -51,11 +51,12 @@ def test_top_set_follows_the_rpe_gap_and_the_cut_cap(conn):
     p = s.recommend(conn, ws, phase_kind="base", cutting=True)
     bench = p.days["Push (Tue)"][0]
     # RPE 6.5 vs target 8 (gap -1.5) would add 4%, but the cut caps it at +5 lb.
-    assert bench.load_lb == 160 and "RPE 6.5" in bench.note
+    # (160 is not buildable with 45/25/10/5 plates and the cap forbids 165: 155 again, beat it by a rep.)
+    assert bench.load_lb == 155 and "RPE 6.5" in bench.note and "10 lb steps" in bench.note
     vol = p.days["Legs (Thu)"][1]
     assert vol.exercise.endswith("(volume)") and vol.load_lb < bench.load_lb
     p_bulk = s.recommend(conn, ws, phase_kind="base", cutting=False)
-    assert p_bulk.days["Push (Tue)"][0].load_lb == s.round_to(155 * 1.04)
+    assert p_bulk.days["Push (Tue)"][0].load_lb == 165             # 155 x 1.04 = 161 -> nearest buildable load
 
 
 @needs_db

@@ -133,6 +133,16 @@ TOOLS = [
          "altitude_m": {"type": "integer", "description": "altitude of the stop in metres, if high "
                                                          "(2,500 m+ turns on altitude mode, e.g. Cotopaxi)"}},
          "required": ["start_date", "end_date", "place", "can_train"]}},
+    {"name": "correct_activity",
+     "description": "Fix a recorded activity Garmin got wrong (e.g. a pool swim that lost lengths). For a swim "
+                    "done in full, set as_planned (distance from that day's planned set) and the average pace "
+                    "per 100 yd he gives. Only with numbers he states; never guess them.",
+     "input_schema": {"type": "object", "properties": {
+         "date": {"type": "string"}, "sport": {"type": "string", "enum": ["swim", "run", "bike"]},
+         "as_planned": {"type": "boolean"}, "distance_yd": {"type": "number"}, "distance_mi": {"type": "number"},
+         "pace_per_100yd": {"type": "string", "description": "m:ss"}, "pace_per_mi": {"type": "string",
+                                                                                 "description": "m:ss"},
+         "moving_min": {"type": "number"}}, "required": ["date", "sport"]}},
     {"name": "save_preference",
      "description": "Remember a lasting preference, e.g. key 'lifting_time' value 'mornings'.",
      "input_schema": {"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}},
@@ -344,6 +354,24 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
     except (changes.ChangeError, ValueError, KeyError) as e:
         conn.rollback()
         return {"error": str(e)}
+    if name == "correct_activity":
+        from app import corrections
+
+        def secs(v):
+            if not v:
+                return None
+            m, _, sec = str(v).partition(":")
+            return int(m) * 60 + int(sec or 0)
+        try:
+            return corrections.correct(conn, date.fromisoformat(args["date"]), args["sport"],
+                                       as_planned=bool(args.get("as_planned")), distance_yd=args.get("distance_yd"),
+                                       distance_mi=args.get("distance_mi"),
+                                       pace_s_per_100yd=secs(args.get("pace_per_100yd")),
+                                       pace_s_per_mi=secs(args.get("pace_per_mi")), moving_min=args.get("moving_min"),
+                                       note="from Pat-GPT")
+        except (ValueError, KeyError) as ex:
+            conn.rollback()
+            return {"error": str(ex)}
     if name == "add_travel":
         s, e = date.fromisoformat(args["start_date"]), date.fromisoformat(args["end_date"])
         home = travel.home()

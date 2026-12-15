@@ -162,6 +162,7 @@ function coachBlock(c) {
   const lifts = (c.lifts || []).map(l => `<details class="lc">
       <summary><b>${esc(l.exercise)}</b>${l.last ? ` <span class="muted">· last week ${esc(l.last)}</span>` : ''}
         <div class="lc-push">${esc(l.push || '')}</div></summary>
+      ${l.plates ? `<div class="n4m">Plates: ${esc(l.plates)}</div>` : ''}
       ${l.why ? `<div class="n4m">Why today's numbers: ${esc(l.why)}</div>` : ''}
       ${l.cue ? `<div class="n4m">How: ${esc(l.cue)}</div>` : ''}
       <div class="n4m">Rest: ${esc(l.rest)}</div></details>`).join('');

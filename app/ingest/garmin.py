@@ -125,6 +125,8 @@ returning id
 def store(conn, act: dict, laps: list[dict]) -> int:
     row = {**act, "raw": json.dumps(act["raw"], default=str)}
     act_id = conn.execute(UPSERT, row).fetchone()["id"]
+    from app import corrections
+    corrections.apply(conn, act_id)          # a corrected record stays corrected (app/corrections.py)
     if laps:
         conn.execute("delete from laps where activity_id = %s", (act_id,))
         with conn.cursor() as cur:

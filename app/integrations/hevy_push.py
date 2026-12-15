@@ -96,7 +96,8 @@ def routine(day: date, title: str, recs: list, coach: dict, ids: dict[str, str])
             missing.append(name)
             continue
         c = by_ex.get(r.exercise) or {}
-        notes = " ".join(x for x in (c.get("push"), c.get("cue") and f"How: {c['cue']}") if x)[:480]
+        notes = " ".join(x for x in (c.get("plates") and f"Plates: {c['plates']}", c.get("push"),
+                                     c.get("cue") and f"How: {c['cue']}") if x)[:480]
         exercises.append({"exercise_template_id": tid, "superset_id": None, "rest_seconds": _rest(r),
                           "notes": notes, "sets": _sets(r)})
     name = title.replace("Strength: ", "")

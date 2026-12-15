@@ -186,6 +186,7 @@ def card(plan, recs: list, *, health_ok: bool = True, checkpoints: list | None =
     for r in recs:
         ex = base_name(r.exercise)
         lifts.append({"exercise": r.exercise, "last": r.last or None, "why": r.note or None,
+                      "plates": getattr(r, "plates", "") or None,
                       "cue": CUES.get(ex), "rest": rest(r.role, r.exercise),
                       "push": push_line(r, calm_mode=calm_mode, trend=plan.trends.get(ex),
                                         checkpoint=goals.get(ex), best_ever=ex in plan.best_last_week)})
