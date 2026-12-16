@@ -129,6 +129,22 @@ def swim_workout(s: dict, sw: dict, timed_rest: bool = True) -> dict:
     return out
 
 
+def _test_steps(sport: str):
+    """Fitness tests split so the app can read them: the run's 30 minutes as 10 + 20
+    (LTHR is the last 20), the bike's 20-minute effort as its own lap.
+    (Restored Dec 16 2026: a swim refactor dropped this, so test workouts failed to send.)"""
+    from garminconnect.workout import create_cooldown_step, create_interval_step, create_recovery_step, create_warmup_step
+    if sport == "run":
+        plan = [(create_warmup_step, 900), (create_interval_step, 600), (create_interval_step, 1200),
+                (create_cooldown_step, 300)]
+    elif sport == "bike":
+        plan = [(create_warmup_step, 1200), (create_interval_step, 300), (create_recovery_step, 600),
+                (create_interval_step, 1200), (create_cooldown_step, 600)]
+    else:
+        return None
+    return [f(secs, i + 1) for i, (f, secs) in enumerate(plan)]
+
+
 def build(s: dict, structured: bool = True, timed_rest: bool = True) -> dict:
     """The Garmin workout JSON for one planned session (dict with planned_workouts columns).
     Swims are structured sets (swim_sets); ``structured=False`` is the plain fallback."""

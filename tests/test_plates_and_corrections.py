@@ -51,3 +51,12 @@ def test_a_corrected_swim_survives_the_next_garmin_sync(conn):  # noqa: F811
     garmin.store(conn, act, [])                                    # Garmin's numbers come back...
     row = conn.execute("select distance_m, moving_s, duration_s from activities where external_id = 's1'").fetchone()
     assert round(row["distance_m"], 1) == 1371.6 and row["moving_s"] == 1770 and row["duration_s"] == 1910
+
+
+def test_test_workouts_build_for_garmin():
+    """A swim refactor once dropped _test_steps, so every test workout failed to send (Dec 16 2026)."""
+    from app.integrations import garmin_push as gp
+    for sport, secs in (("bike", [1200, 300, 600, 1200, 600]), ("run", [900, 600, 1200, 300])):
+        w = gp.build({"sport": sport, "plan_date": date(2026, 12, 16), "title": "test", "duration_min": 60,
+                      "max_zone": "Z4", "structure": {"gen_key": f"{sport}:test#1"}, "notes": ""})
+        assert [int(x["endConditionValue"]) for x in w["workoutSegments"][0]["workoutSteps"]] == secs
