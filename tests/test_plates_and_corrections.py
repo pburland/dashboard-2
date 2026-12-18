@@ -60,3 +60,20 @@ def test_test_workouts_build_for_garmin():
         w = gp.build({"sport": sport, "plan_date": date(2026, 12, 16), "title": "test", "duration_min": 60,
                       "max_zone": "Z4", "structure": {"gen_key": f"{sport}:test#1"}, "notes": ""})
         assert [int(x["endConditionValue"]) for x in w["workoutSegments"][0]["workoutSteps"]] == secs
+
+
+@needs_db
+def test_seed_034_replaces_the_dropout_ftp_reading(conn):  # noqa: F811
+    from pathlib import Path
+    from app.periodization import zones
+    pid = conn.execute("""insert into planned_workouts (plan_date, sport, title, duration_min, status, source, structure)
+                          values ('2026-12-16', 'bike', 'Bike test: 20-min FTP', 60, 'done', 'generator',
+                                  '{"gen_key": "bike:test#1"}') returning id""").fetchone()["id"]
+    conn.execute("""insert into fitness_tests (kind, test_date, planned_workout_id, source, result, status)
+                    values ('bike_ftp', '2026-12-16', %s, 'auto', '{"ftp_w": 96, "bike_lthr": 153}', 'applied')""", (pid,))
+    conn.execute("insert into check_ins (planned_workout_id, check_in_on, rpe) values (%s, '2026-12-16', 4)", (pid,))
+    conn.execute(Path("db/seed/034_bike_ftp_dec16.sql").read_text())
+    rows = conn.execute("select * from fitness_tests where kind = 'bike_ftp' and test_date = '2026-12-16'").fetchall()
+    assert len(rows) == 1 and rows[0]["result"]["ftp_w"] == 157 and rows[0]["status"] == "applied"
+    assert zones.refresh(conn)["bike_ftp"]["result"]["ftp_w"] == 157
+    assert conn.execute("select rpe from check_ins where planned_workout_id = %s", (pid,)).fetchone()["rpe"] == 8
