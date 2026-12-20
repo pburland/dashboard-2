@@ -25,7 +25,8 @@ SPORT_WORD = {"run": "run", "bike": "ride", "swim": "swim", "strength": "session
 # ── what is waiting for a check-in ───────────────────────────────────────
 def pending(conn, today: date, planned_workout_id: int | None = None) -> dict | None:
     """The most recent finished session without a check-in: a matched planned
-    session from the last 2 days, else yesterday's extra (unplanned) activity.
+    session from the last 2 days, else today's or yesterday's extra (unplanned)
+    activity.
     With ``planned_workout_id`` (a notification tap), that session, even
     before Garmin has synced it."""
     if planned_workout_id:
@@ -49,10 +50,10 @@ def pending(conn, today: date, planned_workout_id: int | None = None) -> dict | 
         """select null::bigint as planned_workout_id, a.id as activity_id, a.local_date as date,
                   coalesce(a.title, a.sport) as title, a.sport
            from activities a
-           where a.local_date = %s
+           where a.local_date between %s and %s
              and not exists (select 1 from planned_workouts w where w.activity_id = a.id)
              and not exists (select 1 from check_ins c where c.activity_id = a.id)
-           order by a.start_local desc limit 1""", (today - timedelta(days=1),)).fetchone()
+           order by a.start_local desc limit 1""", (today - timedelta(days=1), today)).fetchone()
     return dict(r) if r else None
 
 

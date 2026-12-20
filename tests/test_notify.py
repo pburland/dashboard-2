@@ -228,3 +228,76 @@ def test_refresh_button_syncs_once_and_reports_failures(conn, monkeypatch):
     assert st == {"done": True, "ok": False, "failed": ["garmin"]}
     assert client.post("/api/refresh", headers=h).json()["started"] is False      # within 2 minutes: reuse
     db._pool.close()
+
+
+# ── "How was it?" after the real activity ────────────────────────────────
+def _session_and_activity(conn, d, *, start_h=18, minutes=45, with_activity=True, fallback_h=None):
+    pid = conn.execute("""insert into planned_workouts (plan_date, sport, title, duration_min, structure, source)
+                          values (%s, 'run', 'Easy run', 45, '{}', 'generator') returning id""", (d,)).fetchone()["id"]
+    if fallback_h is not None:                  # queued the night before from the suggested time
+        notify.queue(conn, "checkin", "How was it?", "Easy run: three taps", url=f"/?checkin={pid}",
+                     dedupe=f"checkin:{pid}", not_before=at(d, fallback_h), data={"planned_workout_id": pid})
+    aid = None
+    if with_activity:
+        start = at(d, start_h)
+        aid = conn.execute("""insert into activities (provider, external_id, start_local, start_utc, local_date,
+                              sport, title, duration_s) values ('garmin', %s, %s, %s, %s, 'run', 'Run', %s)
+                              returning id""", (f"x{pid}", start.replace(tzinfo=None), start, d, minutes * 60)
+                           ).fetchone()["id"]
+        conn.execute("update planned_workouts set activity_id = %s, status = 'done' where id = %s", (aid, pid))
+    conn.commit()
+    return pid, aid
+
+
+@needs_db
+def test_checkin_nudge_30_min_after_the_activity_ends(conn):
+    pid, _ = _session_and_activity(conn, D, start_h=18, minutes=45, fallback_h=17)
+    assert notify.after_activities(conn, D, at(D, 19)) == 1
+    n = conn.execute("select not_before, data from notifications where dedupe_key = %s", (f"checkin:{pid}",)).fetchone()
+    assert n["not_before"] == at(D, 19, 15)                 # 18:00 + 45 min + 30 min; the 17:00 guess moved
+    assert notify.after_activities(conn, D, at(D, 19, 5)) == 0       # already timed from the activity
+    assert notify.dispatch(conn, at(D, 19, 10)) == []
+    assert [m["title"] for m in notify.dispatch(conn, at(D, 19, 16))] == ["How was it?"]
+
+
+@needs_db
+def test_extra_activity_gets_a_nudge_and_checked_in_sessions_none(conn):
+    aid = conn.execute("""insert into activities (provider, external_id, start_local, start_utc, local_date, sport,
+                          title, duration_s) values ('garmin', 'extra', %s, %s, %s, 'bike', 'Spin', 1800) returning id""",
+                       (at(D, 7).replace(tzinfo=None), at(D, 7), D)).fetchone()["id"]
+    pid, _ = _session_and_activity(conn, D)
+    conn.execute("insert into check_ins (planned_workout_id, check_in_on, rpe, felt) values (%s, %s, 4, 'good')", (pid, D))
+    conn.commit()
+    assert notify.after_activities(conn, D, at(D, 12)) == 1
+    n = conn.execute("select url, not_before from notifications where kind = 'checkin'").fetchone()
+    assert n["url"] == "/" and n["not_before"] == at(D, 12)         # long over: due now
+    conn.execute("insert into check_ins (activity_id, check_in_on, rpe, felt) values (%s, %s, 3, 'good')", (aid, D))
+    conn.commit()
+    assert notify.dispatch(conn, at(D, 12, 1)) == []                # checked in from the Today card first
+
+
+@needs_db
+def test_fallback_waits_for_the_activity_until_evening(conn):
+    pid, _ = _session_and_activity(conn, D, with_activity=False, fallback_h=17)
+    assert notify.dispatch(conn, at(D, 17, 1)) == []                # no activity yet: held back
+    nb = conn.execute("select status, not_before from notifications where dedupe_key = %s", (f"checkin:{pid}",)).fetchone()
+    assert nb["status"] == "queued" and nb["not_before"] == at(D, 17, 31)
+    assert notify.dispatch(conn, at(D, 20, 31))[0]["title"] == "How was it?"    # last call: "Didn't do it" option
+
+
+@needs_db
+def test_evening_activity_poll_only_while_a_session_is_open(conn):
+    from app.ingest.scheduler import activity_poll_due
+    sat = date(2026, 12, 5)
+    pid, _ = _session_and_activity(conn, D, with_activity=False)
+    assert not activity_poll_due(conn, at(D, 12))                   # weekday: after work only
+    assert activity_poll_due(conn, at(D, 17))
+    assert not activity_poll_due(conn, at(D, 21, 45))               # quiet hours
+    conn.execute("insert into sync_runs (kind, started_at) values ('activity', %s)", (at(D, 16, 50),))
+    assert not activity_poll_due(conn, at(D, 17))                   # looked 10 min ago
+    assert activity_poll_due(conn, at(D, 17, 21))
+    conn.execute("update planned_workouts set activity_id = (select id from activities limit 1)")
+    conn.execute("update planned_workouts set status = 'done' where id = %s", (pid,))
+    assert not activity_poll_due(conn, at(D, 17, 51))               # matched: stop looking
+    _session_and_activity(conn, sat, with_activity=False)
+    assert activity_poll_due(conn, at(sat, 8))                      # weekends from 7 AM
