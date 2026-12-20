@@ -231,6 +231,10 @@ body{padding-top:env(safe-area-inset-top)}
 details.pb summary{cursor:pointer;list-style:none}
 details.pb summary::-webkit-details-marker{display:none}
 details.pb .brief{margin:4px 0 2px}
+.pretest{margin-top:10px;padding:10px 12px;background:var(--card2);border-radius:10px;box-shadow:inset 3px 0 0 var(--orange)}
+.pretest-head{font-size:11px;font-weight:700;color:var(--ink);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.pretest ul{margin:0;padding-left:18px;font-size:13px;color:var(--ink2)}
+.pretest li{margin:3px 0}
 .pill.prev{background:var(--card2);color:var(--muted);font-size:10px;padding:2px 6px;margin-left:6px}
 .weekhdr{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;padding:14px 0 4px}
 .report h3{font-size:15px;margin:0 0 4px}

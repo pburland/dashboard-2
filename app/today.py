@@ -105,6 +105,8 @@ def build(conn, today: date, next_days: int = 4, checkin_id: int | None = None) 
     strength.attach(conn, days)
     from app.planning import swim_sets
     swim_sets.attach([s for d in days for s in d["sessions"]], conn)       # every swim is a structured set
+    from app import fitness_tests
+    fitness_tests.attach_checklists([s for d in days for s in d["sessions"]])
     from app import checkins, nutrition
     prof = conn.execute("select rmr_kcal from profile where id = 1").fetchone() or {}
     body = conn.execute("select day, weight_lb, bf_pct, lean_lb, fat_lb, source from body_metrics "
@@ -183,6 +185,8 @@ def plan(conn, start: date, days: int, today: date | None = None) -> dict:
     strength.attach(conn, result)
     from app.planning import swim_sets
     swim_sets.attach([s for d in result for s in d["sessions"]], conn)
+    from app import fitness_tests
+    fitness_tests.attach_checklists([s for d in result for s in d["sessions"]])
     note = None
     if today is not None:
         from app.planning import timing

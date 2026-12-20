@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-VERSION = "2026-12-08.1"
+VERSION = "2026-12-20.1"
 
 
 @dataclass(frozen=True)
@@ -187,6 +187,13 @@ RULES: tuple[Rule, ...] = (
          "of the effort, or it doesn't count.", "System default", "D"),
     Rule("test_max_climb_m_per_mi", 30, "m per mile", "A run test with more climbing than this doesn't count "
          "(threshold pace needs flat ground).", "System default", "D"),
+    Rule("test_max_power_dropout", 0.05, "fraction", "A bike test doesn't count if power read 0 W or nothing for "
+         "more than this share of the 20 minutes (from the FIT file, second by second).", "System default", "D",
+         "2026-12-20: added after the Dec 16 KICKR dropouts (48% of the test)"),
+    Rule("test_max_power_vi", 1.15, "ratio", "Without the FIT file: a bike test doesn't count if the 20-minute "
+         "lap's normalized power is more than this multiple of its average (a steady effort is near 1.0; "
+         "dropouts push it up).", "System default", "D", "2026-12-20: added after the Dec 16 KICKR dropouts "
+         "(NP 136 W vs 101 W average, 1.35)"),
     Rule("test_min_rpe", 8, "RPE", "A run or bike test logged below this effort doesn't count.",
          "System default", "D"),
     Rule("zone_change_confirm_bpm", 8, "bpm", "If a run test moves the top of easy HR by more than this, "

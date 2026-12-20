@@ -147,6 +147,7 @@ function sessionCard(s) {
   if (lines.length) body += `<ol class="steps">${lines.map(l => `<li>${l}</li>`).join('')}</ol>`;
   if (st.exercises) body += `<table class="ex">${st.exercises.map(([n, r, w]) =>
       `<tr><td class="t">${esc(n)}</td><td>${esc(r)}</td><td class="t muted">${esc(w)}</td></tr>`).join('')}</table>`;
+  if (st.pre_test && s.status !== 'done') body += preTest(st.pre_test);
   if (st.coach && s.status !== 'done') body += coachBlock(st.coach);
   if (st.brief) body += `<div class="brief">${esc(st.brief)}</div>`;
   if (s.notes) body += `<div class="note">${esc(s.notes)}</div>`;
@@ -157,6 +158,12 @@ function sessionCard(s) {
   return `<section class="card workout" style="--accent:${color}">
     <div class="label"><span class="kdot" style="background:${color}"></span>Today · ${kname}${done}</div>
     <div class="wk-title">${esc(s.title)}</div>${big ? `<div class="wk-big">${big}</div>` : ''}${body}</section>`;
+}
+
+// Fitness tests: the checks that keep a test from being thrown out (Dec 20 2026).
+function preTest(items) {
+  return `<div class="pretest"><div class="pretest-head">Before you start</div>
+    <ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
 }
 
 // ── Lifting coach: a push per lift from last week's Hevy numbers, cues behind a tap ──
@@ -471,7 +478,8 @@ async function renderPlan() {
         const why = cb ? `<div class="brief">Why: ${esc(cb.reason)}${cb.batch && s.status === 'planned' && Date.now() - D(cb.on) < 7 * 864e5
           ? ` <button class="btn-link" data-undo="${esc(cb.batch)}">Undo</button>` : ''}</div>` : '';
         const bt = s.best_time?.label ? ` · <span class="bt">${esc(s.best_time.label)}</span>` : '';
-        const more = (st.brief || s.best_time ? `<div class="brief">${esc(st.brief || '')}</div>${whenLine(s)}` : '') + why;
+        const more = (st.pre_test ? preTest(st.pre_test) : '')
+          + (st.brief || s.best_time ? `<div class="brief">${esc(st.brief || '')}</div>${whenLine(s)}` : '') + why;
         return `<div class="n4row"><span class="kbar" style="background:${color}"></span><div style="flex:1"><details class="pb"><summary>
           <div class="n4t">${esc(s.title)}${tag}${act}</div><div class="n4m">${kname}${meta ? ' · ' + meta : ''}${bt}</div></summary>${more}</details></div></div>`;
       }).join('') || '<div class="n4m">Rest</div>'}</div></div>`;

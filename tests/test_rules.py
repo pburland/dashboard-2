@@ -31,7 +31,8 @@ PINNED = {
     "power_zones": (("Z1", 0.00, 0.56), ("Z2", 0.56, 0.76), ("Z3", 0.76, 0.91), ("Z4", 0.91, 1.06),
                     ("Z5", 1.06, 1.21), ("Z6", 1.21, 9.99)),
     "ftp_factor": 0.95, "bike_lthr_factor": 0.95, "retest_weeks": 6, "test_hr_coverage": 0.9,
-    "test_max_climb_m_per_mi": 30, "test_min_rpe": 8, "zone_change_confirm_bpm": 8,
+    "test_max_climb_m_per_mi": 30, "test_max_power_dropout": 0.05, "test_max_power_vi": 1.15,
+    "test_min_rpe": 8, "zone_change_confirm_bpm": 8,
 }
 
 

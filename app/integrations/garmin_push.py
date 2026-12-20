@@ -118,7 +118,9 @@ def _swim_steps(sw: dict, timed_rest: bool = True) -> list[dict]:
 def swim_workout(s: dict, sw: dict, timed_rest: bool = True) -> dict:
     """The whole swim workout JSON (Felipe's export format: sport 4, pool at the top level)."""
     st = s.get("structure") or {}
-    desc = " ".join(x for x in [st.get("brief") or ""] + sw["lines"][:1] + ["(Sent by the training app.)"] if x)
+    from app.fitness_tests import PRE_TEST, is_test
+    pre = ["Before you start: " + " ".join(PRE_TEST["swim"])] if is_test(s) else []
+    desc = " ".join(x for x in pre + [st.get("brief") or ""] + sw["lines"][:1] + ["(Sent by the training app.)"] if x)
     out = {"workoutName": f"{PREFIX} {s['plan_date']:%a %b %-d} - {s['title']}"[:250], "description": desc[:1000],
            "sportType": SWIM_SPORT, "estimatedDurationInSecs": int(round((s.get("duration_min") or 30) * 60)),
            "workoutSegments": [{"segmentOrder": 1, "sportType": SWIM_SPORT, "poolLength": None,
@@ -161,7 +163,8 @@ def build(s: dict, structured: bool = True, timed_rest: bool = True) -> dict:
     warm = 300 if total >= 25 * 60 else 0
     cool = 180 if total >= 25 * 60 else 0
     main = max(300, total - warm - cool)
-    test = ":test#" in str((s.get("structure") or {}).get("gen_key") or "")
+    from app.fitness_tests import PRE_TEST, is_test
+    test = is_test(s)
     steps = _test_steps(sport) if test else None
     swim = None
     if steps:
@@ -191,6 +194,8 @@ def build(s: dict, structured: bool = True, timed_rest: bool = True) -> dict:
         sw = swim_sets.for_session(dict(s), swim_sets.current_css())
         lines = sw["lines"] if sw else lines
     detail = " ".join([st.get("brief") or ""] + lines + ([f"Fuel: {st['fuel']}"] if st.get("fuel") else []))
+    if test:
+        detail = " ".join(["Before you start: " + " ".join(PRE_TEST.get(sport, [])), detail])
     notes = s.get("notes") or ""
     w = cls(workoutName=f"{PREFIX} {day:%a %b %-d} - {s['title']}"[:250], estimatedDurationInSecs=total,
             workoutSegments=[WorkoutSegment(segmentOrder=1, sportType=proto.sportType, workoutSteps=steps)],

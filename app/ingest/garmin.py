@@ -82,6 +82,7 @@ def parse_laps(splits: dict) -> list[dict]:
             "avg_hr": _get(l, "averageHR", "avg_hr_bpm"),
             "max_hr": _get(l, "maxHR", "max_hr_bpm"),
             "avg_power_w": _get(l, "averagePower", "avg_power_watts"),
+            "norm_power_w": _get(l, "normalizedPower", "norm_power_watts"),
         })
     return out
 
@@ -132,10 +133,10 @@ def store(conn, act: dict, laps: list[dict]) -> int:
         conn.execute("delete from laps where activity_id = %s", (act_id,))
         with conn.cursor() as cur:
             cur.executemany(
-                "insert into laps (activity_id, lap_index, distance_m, duration_s, avg_hr, max_hr, avg_power_w) "
-                "values (%s, %s, %s, %s, %s, %s, %s)",
+                "insert into laps (activity_id, lap_index, distance_m, duration_s, avg_hr, max_hr, avg_power_w, norm_power_w) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s)",
                 [(act_id, l["lap_index"], l["distance_m"], l["duration_s"], l["avg_hr"],
-                  l["max_hr"], l["avg_power_w"]) for l in laps])
+                  l["max_hr"], l["avg_power_w"], l.get("norm_power_w")) for l in laps])
     return act_id
 
 

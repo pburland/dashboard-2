@@ -11,7 +11,12 @@ After each sync, a planned test session with a matched activity is read:
              Nov 23 2026). A 400 + 200 CSS test is still read if that's what he swam.
 
 Validity (rules registry): HR on 90%+ of the effort, a flat run (<= 30 m/mi
-climbing), RPE 8+ if a check-in was logged. An invalid test keeps the old zones
+climbing), RPE 8+ if a check-in was logged. A bike test also needs a steady power
+signal: the original FIT file is read second by second (app/ingest/fit_power.py),
+and the test doesn't count if power dropped out (0 W or no reading) for more than
+5% of the 20 minutes. Without the file, a 20-minute lap whose normalized power is
+far above its average power (VI over 1.15) is read as dropouts too. A trainer
+paired to the watch twice (ANT+ and Bluetooth) is named as the likely cause. An invalid test keeps the old zones
 and schedules a re-test 7 days later. A run test that moves the top of easy HR by
 more than 8 bpm waits for Patrick's OK before it applies.
 """
@@ -28,6 +33,43 @@ YD = 0.9144
 KINDS = {"run": "run_lthr", "bike": "bike_ftp", "swim": "swim_css"}
 SPORT = {v: k for k, v in KINDS.items()}
 NAMES = {"run_lthr": "run test (LTHR)", "bike_ftp": "bike test (FTP)", "swim_css": "swim test (T-pace)"}
+
+
+# Before-you-start checks on every test card and in the watch workout's notes (Dec 20 2026): each line
+# answers a problem that spoiled a December test.
+PRE_TEST = {
+    "bike": [
+        "Pair the KICKR to the watch once only: ANT+ or Bluetooth, not both. Remove the second connection "
+        "under the watch's sensors.",
+        "Close the Wahoo app (and Zwift or anything else) so nothing else holds the KICKR.",
+        "Chest strap on and connected, not wrist heart rate.",
+        "In the warm-up, watch the power field: it should read steadily and never show 0 W while you pedal. "
+        "If it drops, fix the pairing before the 20 minutes start.",
+        "Log your effort (RPE) honestly afterwards.",
+    ],
+    "run": [
+        "Chest strap on and connected, not wrist heart rate.",
+        "A flat route, and an easy day before: no hard session or test the day before.",
+        "The 30 minutes are all-out from the start: don't hold back in the first 10.",
+        "Log your effort (RPE) honestly afterwards; Garmin's perceived effort counts too.",
+    ],
+    "swim": [
+        "Check the watch's pool length matches the pool (25 yd at the usual pool).",
+        "Count lengths yourself or time from the pool clock; check the watch's count after each rep.",
+        "If the watch's count is off, write down the real distance and time.",
+    ],
+}
+
+
+def is_test(session: dict) -> bool:
+    return ":test#" in str((session.get("structure") or {}).get("gen_key") or "")
+
+
+def attach_checklists(sessions: list[dict]) -> None:
+    """Fill structure.pre_test on every planned test session, in place (shown before the brief)."""
+    for s in sessions:
+        if is_test(s) and s.get("status") in (None, "planned") and PRE_TEST.get(s.get("sport")):
+            s["structure"] = {**(s.get("structure") or {}), "pre_test": PRE_TEST[s["sport"]]}
 
 
 def _w(laps, key):
@@ -90,6 +132,8 @@ def bike_result(laps: list[dict]) -> dict | None:
     lap = max(twenty, key=lambda l: l["avg_power_w"])
     out = {"ftp_w": round(rules.value("ftp_factor") * lap["avg_power_w"]), "test_power_w": round(lap["avg_power_w"]),
            "hr_coverage": round(_hr_coverage([lap]), 2)}
+    if lap.get("norm_power_w"):
+        out["test_np_w"] = round(lap["norm_power_w"])
     if lap["avg_hr"]:
         out["bike_lthr"] = round(rules.value("bike_lthr_factor") * lap["avg_hr"])
     return out
@@ -124,6 +168,25 @@ def swim_doubt(r: dict) -> str | None:
     return None
 
 
+def bike_doubt(r: dict) -> str | None:
+    """A bike test whose power signal can't be trusted: dropouts (seen in the FIT file, or implied by the lap's VI)."""
+    sig = r.get("signal")
+    pair = sig and sig.get("double_paired")
+    cause = f" The {', '.join(pair)} was paired to the watch twice; connect it once only." if pair else ""
+    if sig and sig.get("dropout_pct", 0) > rules.value("test_max_power_dropout"):
+        mins, pct = sig["dropout_s"] / 60, round(sig["dropout_pct"] * 100)
+        with_signal = (f" With the signal up you averaged {sig['signal_w']} W, but that's only part of the effort."
+                       if sig.get("signal_w") else "")
+        return (f"power dropped out for {mins:.0f} of the {sig['seconds'] // 60} minutes ({pct}%: 0 W or no reading), "
+                f"so the {r['test_power_w']} W average is too low.{with_signal}{cause}")
+    if not sig and r.get("test_np_w") and r.get("test_power_w"):
+        vi = r["test_np_w"] / r["test_power_w"]
+        if vi > rules.value("test_max_power_vi"):
+            return (f"normalized power ({r['test_np_w']} W) is {vi:.2f}x the average ({r['test_power_w']} W); "
+                    "a steady 20 minutes is close to 1.0, so the power signal probably dropped out")
+    return None
+
+
 def invalid_reason(kind: str, result: dict | None, activity: dict | None, rpe: int | None) -> str | None:
     if result is None:
         return {"run_lthr": "couldn't find the 30-minute effort in the laps",
@@ -131,6 +194,8 @@ def invalid_reason(kind: str, result: dict | None, activity: dict | None, rpe: i
                 "swim_css": "couldn't find the test swims in the laps (the 400 and the 200, or one 1000)"}[kind]
     if kind == "swim_css":
         return swim_doubt(result)
+    if kind == "bike_ftp" and (why := bike_doubt(result)):
+        return why
     if kind in ("run_lthr", "bike_ftp"):
         if kind == "run_lthr" or result.get("bike_lthr"):
             if result.get("hr_coverage", 1) < rules.value("test_hr_coverage"):
@@ -181,10 +246,23 @@ def save(conn, kind: str, test_date: date, result: dict | None, reason: str | No
     return dict(row)
 
 
-def process(conn, since: date) -> list[dict]:
-    """Read every finished planned test that hasn't been read yet."""
+def _bike_signal(fetch_fit, external_id) -> dict | None:
+    """The FIT-file check for a bike test, or None if the file can't be had (the lap VI check still runs)."""
+    if not (fetch_fit and external_id):
+        return None
+    try:
+        from app.ingest import fit_power
+        return fit_power.check(fetch_fit(external_id))
+    except Exception:                       # a failed download mustn't stop the test being read
+        return None
+
+
+def process(conn, since: date, fetch_fit=None) -> list[dict]:
+    """Read every finished planned test that hasn't been read yet.
+
+    ``fetch_fit(external_id) -> bytes`` downloads an activity's original file (bike tests only)."""
     rows = conn.execute(
-        """select w.id, w.plan_date, w.sport, a.id as act_id, a.distance_m, a.elevation_gain_m,
+        """select w.id, w.plan_date, w.sport, a.id as act_id, a.external_id, a.distance_m, a.elevation_gain_m,
                   (select rpe from check_ins c where c.planned_workout_id = w.id) as rpe
            from planned_workouts w join activities a on a.id = w.activity_id
            where w.plan_date >= %s and w.structure->>'gen_key' like '%%:test#%%'
@@ -197,6 +275,8 @@ def process(conn, since: date) -> list[dict]:
             continue
         laps = conn.execute("select * from laps where activity_id = %s order by lap_index", (r["act_id"],)).fetchall()
         result = {"run_lthr": run_result, "bike_ftp": bike_result, "swim_css": swim_result}[kind](laps)
+        if kind == "bike_ftp" and result and (sig := _bike_signal(fetch_fit, r["external_id"])):
+            result["signal"] = sig
         reason = invalid_reason(kind, result, r, r["rpe"])
         out.append(save(conn, kind, r["plan_date"], result, reason, planned_workout_id=r["id"],
                         activity_id=r["act_id"]))

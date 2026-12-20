@@ -88,7 +88,11 @@ def run(kind: str = "manual", days: int = 3, morning: bool = False, only: tuple[
                 zones.refresh(conn)
                 matched = evaluate.match_planned(conn, start, today)
                 flagged = evaluate.activity_flags(conn, start)
-                tests = fitness_tests.process(conn, start)
+                def fetch_fit(external_id):           # bike tests: the original file, for the power-signal check
+                    from app.integrations import garmin as api
+                    client, _source, _persist = api.client(conn)
+                    return client.download_activity(external_id, dl_fmt=client.ActivityDownloadFormat.ORIGINAL)
+                tests = fitness_tests.process(conn, start, fetch_fit=fetch_fit)
                 out = {"matched": matched, "activity_flags": flagged,
                        "tests": [{"kind": t["kind"], "status": t["status"], "reason": t["reason"]} for t in tests]}
                 if morning:

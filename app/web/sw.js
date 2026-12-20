@@ -1,6 +1,6 @@
 // App shell cache. API data is cached by app.js (localStorage), so the
 // service worker never caches /api/* or /admin/*.
-const VERSION = 'training-v31';
+const VERSION = 'training-v32';
 const SHELL = ['/', '/static/app.css', '/static/app.js', '/static/icon-192.png', '/static/logo.svg',
                '/static/fonts/saira-extra-condensed-800.woff2', '/static/fonts/saira-400.woff2', '/manifest.webmanifest'];
 
