@@ -114,11 +114,23 @@ def swim_result(laps: list[dict]) -> dict | None:
     return None
 
 
+def swim_doubt(r: dict) -> str | None:
+    """A swim result that can't be real: the watch miscounted lengths (it sees turns that weren't there)."""
+    if r.get("t400_s") and r.get("t200_s") and r["t400_s"] / 4 <= r["t200_s"] / 2:
+        return (f"the 400 ({zones.fmt_pace(r['t400_s'] / 4)} per 100) came out faster than the 200 "
+                f"({zones.fmt_pace(r['t200_s'] / 2)} per 100), so the watch probably miscounted lengths")
+    if not 60 <= r["css_s_per_100"] <= 240:
+        return f"T-pace {zones.fmt_pace(r['css_s_per_100'])} per 100 isn't believable; the watch probably miscounted lengths"
+    return None
+
+
 def invalid_reason(kind: str, result: dict | None, activity: dict | None, rpe: int | None) -> str | None:
     if result is None:
         return {"run_lthr": "couldn't find the 30-minute effort in the laps",
                 "bike_ftp": "couldn't find a 20-minute lap with power (was the KICKR paired?)",
-                "swim_css": "couldn't find the 1000 time trial (press lap right before and after it)"}[kind]
+                "swim_css": "couldn't find the test swims in the laps (the 400 and the 200, or one 1000)"}[kind]
+    if kind == "swim_css":
+        return swim_doubt(result)
     if kind in ("run_lthr", "bike_ftp"):
         if kind == "run_lthr" or result.get("bike_lthr"):
             if result.get("hr_coverage", 1) < rules.value("test_hr_coverage"):

@@ -24,7 +24,8 @@ SPORT = {
     "walking": "walk", "hiking": "walk",
     "tennis": "tennis", "tennis_v2": "tennis",
 }
-LAP_SPORTS = {"run", "bike"}
+LAP_SPORTS = {"run", "bike", "swim"}   # swim laps: the swim test reads them
+DECOUPLING_SPORTS = {"run", "bike"}
 LAP_DELAY_S = 0.4          # be gentle with Garmin between per-activity calls
 DECOUPLING_MIN_S = 45 * 60
 
@@ -86,7 +87,7 @@ def parse_laps(splits: dict) -> list[dict]:
 
 
 def activity_decoupling(act: dict, laps: list[dict]) -> float | None:
-    if act["sport"] not in LAP_SPORTS or (act.get("duration_s") or 0) < DECOUPLING_MIN_S:
+    if act["sport"] not in DECOUPLING_SPORTS or (act.get("duration_s") or 0) < DECOUPLING_MIN_S:
         return None
     usable = [Lap(l["distance_m"] or 0, l["duration_s"] or 0, l["avg_hr"] or 0) for l in laps]
     usable = [l for l in usable if l.distance_m > 0 and l.duration_s > 0 and l.avg_hr > 0]
