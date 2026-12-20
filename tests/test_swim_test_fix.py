@@ -59,3 +59,10 @@ def test_seed_035_sets_swim_pace_and_keeps_old_run_zones(conn):  # noqa: F811
     cur = zones.refresh(conn)
     assert cur["swim_css"]["result"]["css_s_per_100"] == 118 and "run_lthr" not in cur
     assert date(2026, 12, 18) == rows[0]["test_date"]
+
+
+@needs_db
+def test_seed_036_books_the_run_retest(conn):  # noqa: F811
+    conn.execute(Path("db/seed/036_run_retest_dec29.sql").read_text())
+    e = conn.execute("select * from plan_events where event_date = '2026-12-29' and sport = 'run'").fetchone()
+    assert e["kind"] == "test" and e["zone"] == "Z4" and "Re-test" in e["notes"]

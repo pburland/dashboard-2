@@ -37,7 +37,7 @@ def test_season_page(conn_now):  # noqa: F811
     s = view.season(conn_now, date(2026, 11, 23))
     tests = sorted((e["event_date"], e["sport"]) for e in s["events"] if e["kind"] == "test")
     assert tests[:3] == [(date(2026, 12, 16), "bike"), (date(2026, 12, 18), "swim"), (date(2026, 12, 19), "run")]
-    assert [d for d, _ in tests[3:]] == [date(2027, 1, 26), date(2027, 1, 28), date(2027, 1, 30),
+    assert [d for d, _ in tests[3:]] == [date(2026, 12, 29), date(2027, 1, 26), date(2027, 1, 28), date(2027, 1, 30),
                                          date(2027, 3, 9), date(2027, 3, 11), date(2027, 3, 13),
                                          date(2027, 4, 20), date(2027, 4, 22), date(2027, 4, 24)]   # every ~6 weeks
     assert s["return"] == {"start": date(2026, 11, 23), "end": date(2026, 12, 14)}
