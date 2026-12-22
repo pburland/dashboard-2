@@ -38,6 +38,7 @@ ALTERNATIVES = {
     "Seated Leg Curl (Machine)": "Lying Leg Curl (Machine)",
     "Overhead Triceps Extension (Cable)": "Skullcrusher (Barbell)",
     "Standing Calf Raise (Machine)": "Seated Calf Raise",
+    "Chest Dip": "Push Up",
 }
 ALTERNATIVES |= {v: k for k, v in list(ALTERNATIVES.items())}
 
@@ -56,6 +57,10 @@ CUES = {
     "Shoulder Press (Dumbbell)": "Seated, back on the pad. Lower to ear level in 2 s, press to just short of lockout.",
     "Chest Fly (Dumbbell)": "Soft elbows, open wide until you feel the stretch across the chest, hug back up. "
                             "Slow down, every rep.",
+    "Chest Dip": "Lean forward, elbows out a little, lower until the shoulders dip below the elbows, press back "
+                 "up. Stop 1 rep short of failure; add a belt with a plate once 15 is easy.",
+    "Push Up": "Hands just wider than the shoulders, body in one line, chest to a fist off the floor, 2 s down. "
+               "Feet on a bench once 20 is easy.",
     "Cable Fly Crossovers": "Step forward, soft elbows, bring the hands together at chest height and squeeze 1 s.",
     "Triceps Pushdown": "Elbows pinned to the ribs, push to full lockout, 2 s back up. Only the forearms move.",
     "Triceps Rope Pushdown": "Elbows pinned, spread the rope at the bottom, 2 s back up.",
@@ -170,11 +175,11 @@ def push_line(r, *, calm_mode: bool, trend: float | None = None, checkpoint: tup
         return f"Came up short last week. Weight's down. Own the {r.reps} range, then we climb again."
     if "same weight" in note:
         first = r.last.split(":")[-1].strip().split(",")[0].split(" ")[0] if r.last else lo
-        return (f"Same weight. Set 1: beat {first} reps. One more rep is the minimum. Last set ends 1-2 reps "
+        return (f"Same weight. Set 1: beat {first} reps. One more rep is the minimum. Every set ends 1 rep "
                 f"from failure, not 4.")
     if "New" in note:
-        return (f"New lift. Find the weight where {hi} reps is a fight at RPE 8. Log it. Next week you beat it.")
-    return f"Every set in the {r.reps} range, last set 1-2 reps from failure. 2-3 s on the way down."
+        return (f"New lift. Find the weight where {hi} reps is a fight at RPE 9. Log it. Next week you beat it.")
+    return f"Every set in the {r.reps} range, 1 rep from failure. 2-3 s on the way down."
 
 
 def card(plan, recs: list, *, health_ok: bool = True, checkpoints: list | None = None) -> dict:
@@ -191,10 +196,10 @@ def card(plan, recs: list, *, health_ok: bool = True, checkpoints: list | None =
                       "push": push_line(r, calm_mode=calm_mode, trend=plan.trends.get(ex),
                                         checkpoint=goals.get(ex), best_ever=ex in plan.best_last_week)})
     hard = sum(r.sets + (r.backoff[0] if r.backoff else 0) for r in recs)
-    head = ("Deload / control week: half the sets, top sets no harder than RPE 7. Discipline today, strength next "
-            "block." if calm_mode else
+    head = (("Lighter week: 75% of the sets, top sets no harder than RPE 8. Discipline today, strength next "
+             "block." if plan.deload else "Control week: smooth reps, stop at the planned RPE.") if calm_mode else
             f"{hard} working sets. Phone down, rest timer on, log an RPE on every working set: no RPE, no "
-            f"progress next week. Accessories: 2-3 s on the way down, last set 1-2 reps from failure.")
+            f"progress next week. Top sets to RPE 9. Accessories: 2-3 s on the way down, every set 1 rep from failure.")
     if plan.mode == "max" and not calm_mode:
         head = ("MAX-STRENGTH BLOCK: heavy and few. Full 3-minute rests on the big lifts, every rep crisp, stop "
                 "at the RPE. " + head)

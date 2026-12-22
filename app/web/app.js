@@ -376,6 +376,23 @@ function zonesCard(z) {
   return `<section class="card"><div class="label">Training zones</div>${pend}${bad}${due}<div class="n4m" id="zonemsg"></div></section>`;
 }
 
+// A hard or painful lifting check-in proposes lighter weights; nothing changes until he says so.
+function liftAdjustCard(list) {
+  if (!list || !list.length) return '';
+  const items = list.map(a => `<p><b>${esc(a.reason)}</b>. Proposed: ${Math.round((1 - a.factor) * 100)}% lighter on
+      ${esc(a.session)} the week of ${esc(fmt(a.week_start, {month: 'short', day: 'numeric'}))}.</p>
+      <button class="primary-btn" data-liftadj="${a.id}" data-choice="apply">Make it lighter</button>
+      <button class="ghost-btn" data-liftadj="${a.id}" data-choice="dismiss" style="margin-top:8px;width:100%">Keep the plan</button>`).join('');
+  return `<section class="card"><div class="label">Lifting change?</div>${items}<div class="n4m" id="liftadjmsg"></div></section>`;
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-liftadj]');
+  if (!b) return;
+  try { await post(`/api/lift-adjust/${b.dataset.liftadj}/${b.dataset.choice}`, {}); $('liftadjmsg').textContent = 'Saved.'; setTimeout(start, 600); }
+  catch (err) { $('liftadjmsg').textContent = err.why || err.message; }
+});
+
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-test]');
   if (!b) return;
@@ -436,6 +453,7 @@ function renderToday(t, cached) {
   todayHtml += `<section class="card"><div class="label">Next 4 days</div>${n4}${t.timing_note ? `<div class="n4m" style="margin-top:8px">Best times without: ${esc(t.timing_note)}</div>` : ''}</section>`;
   todayHtml += fuelCard(t.fuel, t.body);
   todayHtml += zonesCard(t.zones);
+  todayHtml += liftAdjustCard(t.lift_adjustments);
   todayHtml += gateCard(t.long_run_gate) + recentCard(t.recent_activities);
   if (t.readiness) todayHtml += `<details class="details-card"><summary>Recovery numbers</summary>${readinessCard(t.readiness)}</details>`;
   $('today').innerHTML = todayHtml;

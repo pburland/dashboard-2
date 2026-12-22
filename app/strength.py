@@ -20,7 +20,11 @@ are coaching defaults, not tested formulas; tune them after a training cycle.
                  the last working load over the first four weeks back.
   deload         flags: e1RM trend flat or falling for 3 weeks; top-set reps
                  missed twice in 3 weeks; the endurance plan's recovery week.
-                 Two flags (or a recovery week): half the sets, top set RPE <= 7.
+                 Two flags (or a recovery week): 75% of the sets, top set RPE <= 8
+                 (Dec 22 2026; was half the sets at RPE 7).
+  intensity      Dec 22 2026 (Patrick): top sets RPE 9, accessories to RPE 9 with
+                 the +5 lb step at RPE <= 9, a top set 1+ RPE easier than planned
+                 -> at least +5 lb; build periods keep the full sets to May 2 2027.
 Weights are pounds; dumbbells are per dumbbell (as logged in Hevy).
 """
 from __future__ import annotations
@@ -50,6 +54,7 @@ class Lift:
     backoffs: int = 0
     bodyweight: bool = False
     backoff_reps: int | None = None   # hypertrophy: back-offs for more reps at a lighter load
+    optional: bool = False            # a finisher he may add when he has more in the tank
 
 
 def _backoff(lift: "Lift", reps: int, load: float | None):
@@ -70,9 +75,19 @@ def _backoff(lift: "Lift", reps: int, load: float | None):
 # at 8-12 reps. Hard sets a week at the Base dose (3 sessions): chest ~13, back ~12,
 # quads ~10, biceps ~6 direct, triceps ~6 direct (plus the presses and rows).
 # Build and peak periods keep the loads and cut the sets (PHASE_SETS).
+# Dec 22 2026 (Patrick: "push the intensity" until May): top sets at RPE 9, accessories
+# taken to RPE 9 (one rep left), four bench back-offs, and an optional chest finisher on the
+# Pull and Legs days for the extra chest volume.
+TOP_RPE = 9.0
+ACC_RPE = 9.0
+CHEST_FINISHER = (
+    Lift("Cable Fly Crossovers", "acc", 3, (12, 15), ACC_RPE, optional=True),
+    Lift("Chest Dip", "acc", 2, (8, 15), ACC_RPE, bodyweight=True, optional=True),
+)
+BODYWEIGHT = ("Chin Up", "Pull Up", "Chest Dip", "Push Up")
 ROUTINE: dict[str, list[Lift]] = {
     "Push (Tue)": [
-        Lift("Bench Press (Barbell)", "top", 1, 5, 8.0, backoffs=3, backoff_reps=8),
+        Lift("Bench Press (Barbell)", "top", 1, 5, TOP_RPE, backoffs=4, backoff_reps=8),
         Lift("Incline Bench Press (Dumbbell)", "acc", 3, (8, 12)),
         Lift("Overhead Press (Barbell)", "acc", 2, (8, 10)),
         Lift("Chest Fly (Dumbbell)", "acc", 2, (10, 15)),
@@ -80,31 +95,39 @@ ROUTINE: dict[str, list[Lift]] = {
         Lift("Lateral Raise (Dumbbell)", "acc", 3, (12, 20)),
     ],
     "Pull (Wed)": [
-        Lift("Bent Over Row (Barbell)", "top", 1, 6, 8.0, backoffs=2, backoff_reps=10),
+        Lift("Bent Over Row (Barbell)", "top", 1, 6, TOP_RPE, backoffs=2, backoff_reps=10),
         Lift("Pull Up", "acc", 3, (6, 10), bodyweight=True),
         Lift("Lat Pulldown (Cable)", "acc", 3, (8, 12)),
         Lift("Romanian Deadlift (Barbell)", "acc", 2, (8, 10)),
         Lift("Face Pull", "acc", 3, (12, 20)),
         Lift("Bicep Curl (Dumbbell)", "acc", 3, (8, 12)),
         Lift("Hammer Curl (Dumbbell)", "acc", 3, (10, 15)),
+        *CHEST_FINISHER,
         # Neck once a week (Patrick, Nov 30 2026): bodyweight until 3 pain-free weeks at 20 reps,
         # then the weighted version in 2.5 lb steps. Never to failure; not in taper or race weeks.
         Lift("Lying Neck Curls", "neck", 2, (15, 20), 7.0, bodyweight=True),
         Lift("Lying Neck Extension", "neck", 2, (15, 20), 7.0, bodyweight=True),
     ],
     "Legs (Thu)": [
-        Lift("Squat (Barbell)", "top", 1, 5, 8.0, backoffs=3, backoff_reps=8),
-        Lift("Bench Press (Barbell)", "volume", 3, 8, 7.5),          # crossover: second, lighter bench
+        Lift("Squat (Barbell)", "top", 1, 5, TOP_RPE, backoffs=3, backoff_reps=8),
+        Lift("Bench Press (Barbell)", "volume", 3, 8, 8.5),          # crossover: second, lighter bench
         Lift("Leg Press (Machine)", "acc", 3, (8, 12)),
         Lift("Leg Extension (Machine)", "acc", 3, (10, 15)),
         Lift("Seated Leg Curl (Machine)", "acc", 3, (10, 15)),
         Lift("Overhead Triceps Extension (Cable)", "acc", 3, (10, 15)),
         Lift("Standing Calf Raise (Machine)", "acc", 3, (10, 15)),
+        *CHEST_FINISHER,
     ],
 }
 # Hard sets fall as triathlon hours rise; loads stay heavy (share of the Base dose).
 PHASE_SETS = {"return": 0.6, "prep": 1.0, "base": 1.0, "build": 0.6, "peak": 0.35,
               "race": 0.25, "transition": 0.5}
+# Patrick, Dec 22 2026: lift hard until May, then Ironman mode. Up to this date the build
+# periods keep the full Base dose (3 sessions a week); the cut to 60% starts after it.
+FULL_SETS_UNTIL = date(2027, 5, 2)
+# A lighter week keeps 75% of the sets (was half; Patrick, Dec 22 2026).
+DELOAD_SETS = 0.75
+DELOAD_RPE = 8.0
 
 
 def round_to(x: float, step: float = 5.0) -> float:
@@ -125,6 +148,9 @@ def e1rm(load: float, reps: int, rpe: float | None) -> float | None:
 
 def pct(reps: int, rpe_target: float) -> float:
     return 1 / (1 + (reps + 10 - rpe_target) / 30)
+
+
+JUMP_LB = 5.0       # a top set a point or more easier than planned: at least +5 lb next week
 
 
 def gap_change(gap: float) -> float:
@@ -154,11 +180,12 @@ class Rec:
     last: str = ""                                    # last week from Hevy, e.g. "135 × 5 @ RPE 7"
     plates: str = ""                                  # barbell: the plates per side (app/plates.py)
     max_lb: float | None = None                       # a ceiling the load must not pass (the cut cap)
+    optional: bool = False                            # a finisher: do it if there's more in the tank
 
     def line(self) -> str:
         load = ("bodyweight" if self.bodyweight else "a weight you choose") if self.load_lb is None \
             else f"{self.load_lb:g} lb"
-        s = f"**{self.exercise}**: {self.sets} × {self.reps} @ {load}"
+        s = f"{'Optional: ' if self.optional else ''}**{self.exercise}**: {self.sets} × {self.reps} @ {load}"
         if self.rpe:
             s += f" (RPE {self.rpe:g})"
         if self.backoff:
@@ -187,7 +214,7 @@ class Plan:
     def markdown(self) -> str:
         out = ["**Next week's weights** (enter them in Hevy; log an RPE for every working set)"]
         if self.deload:
-            out.append("_Deload week: half the sets, same or 10% lighter, top sets no harder than RPE 7._")
+            out.append("_Lighter week: 75% of the sets, top sets no harder than RPE 8._")
         for f in self.flags:
             out.append(f"_{f}_")
         for day, recs in self.days.items():
@@ -282,6 +309,8 @@ def _top(lift: Lift, weeks, ws: date, cutting: bool, n_sets: int, flags: list[st
         elif top["rpe"] is not None:
             g = float(top["rpe"]) - lift.rpe
             load = top["weight_lb"] * (1 + gap_change(g))
+            if g <= -1.0:
+                load = max(load, top["weight_lb"] + JUMP_LB)
             note += f"; last top set {top['weight_lb']:g} × {top['reps']} @ RPE {float(top['rpe']):g}"
         if cutting and load > top["weight_lb"] + CUT_CAP_LB:
             load = top["weight_lb"] + CUT_CAP_LB
@@ -322,15 +351,15 @@ def _acc(lift: Lift, weeks, ws: date, n_sets: int) -> Rec:
         return Rec(lift.exercise, n_sets, rng, round_to(last * REENTRY[re], 2.5) if last else None, 7.0,
                    f"Re-entry week {re + 1}")
     if not weeks or last is None:
-        return Rec(lift.exercise, n_sets, rng, None, 8.0, "New: start where the top of the range feels like RPE 8")
+        return Rec(lift.exercise, n_sets, rng, None, ACC_RPE, "New: start where the top of the range feels like RPE 9")
     sets = [s for s in weeks[-1][1] if s["weight_lb"]]
     work = max(s["weight_lb"] for s in sets)
     at_work = [s for s in sets if s["weight_lb"] == work]
-    if at_work and all((s["reps"] or 0) >= hi and (s["rpe"] is None or float(s["rpe"]) <= 8) for s in at_work):
-        return Rec(lift.exercise, n_sets, f"{lo}", work + 5, 8.0, f"hit {hi} on every set: +5 lb, back to {lo} reps")
-    if any((s["reps"] or 0) < lo or (s["rpe"] is not None and float(s["rpe"]) >= 9.5) for s in at_work):
-        return Rec(lift.exercise, n_sets, rng, round_to(work * 0.925, 2.5), 8.0, "below the range last week: -7.5%")
-    return Rec(lift.exercise, n_sets, rng, work, 8.0, "same weight, one more rep than last week")
+    if at_work and all((s["reps"] or 0) >= hi and (s["rpe"] is None or float(s["rpe"]) <= ACC_RPE) for s in at_work):
+        return Rec(lift.exercise, n_sets, f"{lo}", work + 5, ACC_RPE, f"hit {hi} on every set: +5 lb, back to {lo} reps")
+    if any((s["reps"] or 0) < lo or (s["rpe"] is not None and float(s["rpe"]) >= 10) for s in at_work):
+        return Rec(lift.exercise, n_sets, rng, round_to(work * 0.925, 2.5), ACC_RPE, "below the range last week: -7.5%")
+    return Rec(lift.exercise, n_sets, rng, work, ACC_RPE, "same weight, one more rep than last week, 1 rep in reserve")
 
 
 def _last(weeks, ws: date, role: str) -> str:
@@ -394,6 +423,8 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
     from dataclasses import replace
     plan = Plan(ws, phase_kind, mode=mode)
     share = PHASE_SETS.get(phase_kind, 1.0)
+    if phase_kind == "build" and ws <= FULL_SETS_UNTIL:
+        share = 1.0
     missed = 0
     for day, lifts in ROUTINE.items():
         recs = []
@@ -412,7 +443,7 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
                     lift = replace(lift, sets=max(2, round(lift.sets * MAX_ACC_SHARE)))
             if swaps and lift.role == "acc" and swaps.get(lift.exercise):
                 alt = swaps[lift.exercise]
-                lift = replace(lift, exercise=alt, bodyweight=alt in ("Chin Up", "Pull Up"))
+                lift = replace(lift, exercise=alt, bodyweight=alt in BODYWEIGHT)
             weeks = _sets_by_week(conn, lift.exercise, ws)
             n = max(1, round(lift.sets * share)) if lift.role == "acc" or lift.sets > 1 else lift.sets
             if lift.role == "volume":
@@ -426,6 +457,9 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
             else:
                 r = _acc(lift, weeks, ws, n)
             r.role, r.last = lift.role, _last(weeks, ws, lift.role)
+            if lift.optional:
+                r.optional = True
+                r.note = "Chest finisher, optional: add it when you have more in the tank. " + r.note
             recs.append(r)
             t, _ = _trend(weeks)
             if t and lift.role == "top":
@@ -443,16 +477,37 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
     if plan.deload:
         for recs in plan.days.values():
             for r in recs:
-                r.sets = max(1, r.sets // 2) if r.sets > 1 else r.sets
+                r.sets = max(1, round(r.sets * DELOAD_SETS)) if r.sets > 1 else r.sets
                 if r.backoff:
-                    r.backoff = (max(1, r.backoff[0] // 2), r.backoff[1], r.backoff[2])
+                    r.backoff = (max(1, round(r.backoff[0] * DELOAD_SETS)), r.backoff[1], r.backoff[2])
                 if r.rpe:
-                    r.rpe = min(r.rpe, 7.0)
+                    r.rpe = min(r.rpe, DELOAD_RPE)
+    _apply_adjustments(conn, plan)
     from app import plates
     for recs in plan.days.values():
         for r in recs:
             plates.fit(r)                       # barbell loads you can build; back-offs by pulling plates
     return plan
+
+
+ADJUST_DAYS = {"push": ("Push (Tue)",), "pull": ("Pull (Wed)",), "legs": ("Legs (Thu)",),
+               "upper": ("Push (Tue)", "Pull (Wed)"), "full-body": ("Push (Tue)", "Pull (Wed)", "Legs (Thu)")}
+
+
+def _apply_adjustments(conn, plan: Plan) -> None:
+    """Approved lift check-in proposals (app/lift_adjust.py): lighter loads on that session."""
+    from app import lift_adjust
+    factors = lift_adjust.applied(conn, plan.week_start)
+    for sess, f in factors.items():
+        for day in ADJUST_DAYS.get(sess, ()):
+            for r in plan.days.get(day, []):
+                if r.load_lb:
+                    r.load_lb = round_to(r.load_lb * f, 2.5)
+                    if getattr(r, "target_lb", None):
+                        r.target_lb = r.target_lb * f
+                    r.note = f"{int(round((1 - f) * 100))}% lighter: you approved it after last week's check-in. " + r.note
+                if r.backoff and r.backoff[2]:
+                    r.backoff = (r.backoff[0], r.backoff[1], round_to(r.backoff[2] * f, 2.5))
 
 
 def for_week(conn, ws: date) -> Plan:
@@ -486,7 +541,7 @@ def session_lifts(plan: Plan, title: str) -> list[list[str]]:
     for r in session_recs(plan, title):
         load = ("bodyweight" if r.bodyweight else "your choice") if r.load_lb is None else f"{r.load_lb:g} lb"
         reps = f"{r.sets} × {r.reps}" + (f" @ RPE {r.rpe:g}" if r.rpe else "")
-        rows.append([r.exercise, reps, load])
+        rows.append([r.exercise + (" (optional chest finisher)" if r.optional else ""), reps, load])
         if r.backoff:
             n, rp, w = r.backoff
             rows.append(["  back-off", f"{n} × {rp}", f"{w:g} lb" if w is not None else "a bit lighter"])

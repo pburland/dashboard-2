@@ -3,6 +3,9 @@
 What the answers do:
   * felt bad or pain -> the check-in day and the next two run under caution
     (intensity capped at Z2, no long-run growth), with the reason shown;
+  * on a lifting session (pain, felt bad or RPE 10) -> no caution; a proposal of
+    10% lighter on that session next week, applied only if he approves it
+    (app/lift_adjust.py; Patrick, Dec 22 2026);
   * RPE 8+ on a session prescribed Z2 or easier -> flag ``rpe_mismatch``;
   * pain twice in 7 days (same place, or any pain if no place given) ->
     flag ``recurring_pain`` plus an injury note the weekly report and
@@ -68,7 +71,7 @@ def _describe(ci: dict) -> str:
 
 def caution_reason(rows: list[dict], d: date) -> str | None:
     """Reason text if a bad/pain check-in covers day ``d``, else None."""
-    hits = [r for r in rows if (r["felt"] == "bad" or r["pain"])
+    hits = [r for r in rows if (r["felt"] == "bad" or r["pain"]) and r.get("sport") != "strength"
             and r["check_in_on"] <= d <= r["check_in_on"] + timedelta(days=CAUTION_DAYS)]
     if not hits:
         return None
@@ -80,8 +83,12 @@ def caution_reason(rows: list[dict], d: date) -> str | None:
 
 
 def recent(conn, since: date) -> list[dict]:
-    return conn.execute("select * from check_ins where check_in_on >= %s order by check_in_on, id",
-                        (since,)).fetchall()
+    """Check-ins since ``since``, with the session's sport: a lifting check-in proposes a
+    change (app/lift_adjust.py) instead of putting the next days under caution."""
+    return conn.execute("""select c.*, coalesce(w.sport, a.sport) as sport from check_ins c
+                           left join planned_workouts w on w.id = c.planned_workout_id
+                           left join activities a on a.id = c.activity_id
+                           where c.check_in_on >= %s order by c.check_in_on, c.id""", (since,)).fetchall()
 
 
 def reason_for(conn, d: date) -> str | None:
@@ -145,7 +152,14 @@ def submit(conn, *, planned_workout_id: int | None = None, activity_id: int | No
                         values (%s, %s, 'context', %s, 'checkin')""",
                      (on - timedelta(days=on.weekday()), on, f"{what}: {note.strip()}"))
         effects.append("Your note is saved for the coach and this week's report.")
-    if felt == "bad" or pain:
+    sport = plan["sport"] if plan else (conn.execute("select sport from activities where id = %s",
+                                                                  (activity_id,)).fetchone() or {}).get("sport")
+    if sport == "strength":
+        from app import lift_adjust
+        msg = lift_adjust.propose(conn, ci, plan["title"] if plan else "Lifting", on)
+        if msg:
+            effects.append(msg)
+    elif felt == "bad" or pain:
         until = on + timedelta(days=CAUTION_DAYS)
         effects.append(f"This caps intensity at Z2 and holds your long run through {until:%A}.")
 

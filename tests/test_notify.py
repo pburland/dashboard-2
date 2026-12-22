@@ -187,15 +187,28 @@ def test_oura_readiness_catch_up_runs_until_scored(conn):
     from app.ingest.scheduler import readiness_due
     d = date(2026, 10, 12)
     assert not readiness_due(conn, at(d, 5, 40))                    # the 05:30 sync owns this
-    assert readiness_due(conn, at(d, 7))                             # no row yet
-    conn.execute("insert into recovery (day, resting_hr) values (%s, 52)", (d,))
-    assert readiness_due(conn, at(d, 7))                             # sleep in, readiness not scored
+    assert not readiness_due(conn, at(d, 7))                         # nothing before 9:30 (Dec 22 2026)
+    assert readiness_due(conn, at(d, 9, 30))                         # no row yet
+    conn.execute("insert into recovery (day, resting_hr, readiness, synced_at) values (%s, 52, 64, %s)",
+                 (d, at(d, 5, 31)))
+    assert readiness_due(conn, at(d, 9, 35))                         # scored at 5:31: partial night, fetch again
     conn.execute("insert into sync_runs (kind, started_at) values ('oura', now())")
-    assert not readiness_due(conn, at(d, 7, 10))                     # tried in the last 30 min
-    conn.execute("update recovery set readiness = 81 where day = %s", (d,))
+    assert not readiness_due(conn, at(d, 9, 40))                     # tried in the last 30 min
+    conn.execute("update recovery set readiness = 81, synced_at = %s where day = %s", (at(d, 9, 41), d))
     conn.execute("delete from sync_runs")
-    assert not readiness_due(conn, at(d, 8))                         # scored: done
+    assert not readiness_due(conn, at(d, 10))                        # scored after 9:30: done
     assert not readiness_due(conn, at(d, 13))
+
+
+@needs_db
+def test_morning_signals_ignore_an_oura_score_synced_before_930(conn):
+    from app.ingest import evaluate
+    d = date(2026, 10, 12)
+    conn.execute("insert into recovery (day, readiness, resting_hr, synced_at) values (%s, 55, 60, %s)",
+                 (d, at(d, 6, 0)))
+    assert evaluate.morning_signals(conn, d).readiness is None       # partial night: no CAUTION from it
+    conn.execute("update recovery set synced_at = %s where day = %s", (at(d, 9, 45), d))
+    assert evaluate.morning_signals(conn, d).readiness == 55
 
 
 @needs_db

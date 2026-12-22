@@ -114,6 +114,13 @@ def morning_signals(conn, today: date) -> MorningSignals:
     why = checkins.reason_for(conn, today)
     watched = watch.load(conn, today).caution
     r = conn.execute("select * from recovery where day <= %s order by day desc limit 1", (today,)).fetchone()
+    if r and r["day"] == today:
+        # Today's Oura numbers count only once synced after 9:30 AM (Patrick, Dec 22 2026):
+        # an earlier sync can cover only part of the night.
+        from app import clock
+        from app.ingest.scheduler import readiness_final
+        if not readiness_final(r["synced_at"], today, clock.tz()):
+            r = None
     if not r or r["day"] < today - timedelta(days=1):
         return MorningSignals(resting_hr_baseline=profile(conn).get("resting_hr_baseline"), checkin_reason=why,
                               watch_reason=watched)
