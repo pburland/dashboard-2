@@ -154,6 +154,7 @@ def build(conn, today: date, next_days: int = 4, checkin_id: int | None = None) 
                and kind in ('downhill_load', 'shin_load', 'heat_illness', 'heat_prep') order by kind""",
             (today,)).fetchall(),
         "pending_checkin": checkins.pending(conn, today, checkin_id),
+        "lift_adjustments": __import__("app.lift_adjust", fromlist=["pending"]).pending(conn),
         "proposals": conn.execute(
             "select id, source, explanation as changes, reason, flags from plan_proposals "
             "where status = 'pending' and source = 'system' order by created_at desc limit 3").fetchall(),

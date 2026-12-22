@@ -70,7 +70,7 @@ def test_accessory_double_progression_and_deload(conn):
     assert tri.load_lb == 55 and tri.reps == "10"
     deload = s.recommend(conn, ws, phase_kind="base", recovery_week=True)
     tri_d = next(r for r in deload.days["Push (Tue)"] if r.exercise == "Triceps Pushdown")
-    assert deload.deload and tri_d.sets == 1 and "Next week's weights" in deload.markdown()
+    assert deload.deload and tri_d.sets == 2 and "Next week's weights" in deload.markdown()
 
 
 def test_coach_reads_the_research_digests():
@@ -121,3 +121,46 @@ def test_lift_checkpoints_come_from_the_confirmed_goals(conn):
     _log(conn, date(2026, 12, 1), "Bench Press (Barbell)", [(135, 5, 8)])
     text = s.bench_checkpoint(s.recommend(conn, date(2026, 12, 7), phase_kind="base"), date(2026, 12, 7), goals)
     assert "**Bench**" in text and "160 by Jan 31" in text and "**Squat**" in text
+
+
+@needs_db
+def test_push_harder_dec22_rules(conn):
+    """Patrick, Dec 22 2026: RPE 9 targets, a +5 lb floor after an easy top set, full sets in
+    the build to May 2, and a lighter week at 75% of the sets."""
+    ws = date(2027, 1, 4)
+    for k, (lb, rpe) in enumerate([(140, 9), (145, 9), (150, 9), (155, 8)]):
+        _log(conn, ws - timedelta(weeks=4 - k) + timedelta(days=1), "Bench Press (Barbell)", [(lb, 5, rpe)])
+    p = s.recommend(conn, ws, phase_kind="base")
+    bench = p.days["Push (Tue)"][0]
+    assert bench.rpe == 9.0 and bench.backoff[0] == 4
+    assert bench.load_lb >= 160                                      # RPE 8 vs 9: at least +5 lb
+    fin = [r for r in p.days["Pull (Wed)"] + p.days["Legs (Thu)"] if r.optional]
+    assert {r.exercise for r in fin} == {"Cable Fly Crossovers", "Chest Dip"} and len(fin) == 4
+    assert all("optional" in r.note for r in fin)
+    april = s.recommend(conn, date(2027, 4, 5), phase_kind="build")
+    may = s.recommend(conn, date(2027, 5, 3), phase_kind="build")
+    tri = lambda pl: next(r for r in pl.days["Push (Tue)"] if r.exercise == "Triceps Pushdown")   # noqa: E731
+    assert tri(april).sets == 3 and tri(may).sets == 2               # full sets to May 2, then 60%
+    light = s.recommend(conn, ws, phase_kind="base", recovery_week=True)
+    assert light.days["Push (Tue)"][0].backoff[0] == 3 and light.days["Push (Tue)"][0].rpe == 8.0
+
+
+@needs_db
+def test_lift_checkin_proposes_instead_of_caution(conn):
+    from app import checkins, lift_adjust
+    d = date(2027, 1, 5)
+    pid = conn.execute("""insert into planned_workouts (plan_date, sport, title, duration_min, status, source)
+                          values (%s, 'strength', 'Strength: Push (bench heavy, hypertrophy)', 60, 'done', 'generator')
+                          returning id""", (d,)).fetchone()["id"]
+    _log(conn, d, "Bench Press (Barbell)", [(150, 5, 9)])
+    r = checkins.submit(conn, planned_workout_id=pid, rpe=10, felt="fine", pain=True, pain_detail="shoulder")
+    assert any("Proposed: 10% lighter on push" in e for e in r["effects"])
+    assert not any("Z2" in e for e in r["effects"])
+    assert checkins.reason_for(conn, d + timedelta(days=1)) is None    # no caution from a lift check-in
+    [adj] = lift_adjust.pending(conn)
+    nxt = date(2027, 1, 11)
+    before = s.recommend(conn, nxt, phase_kind="base").days["Push (Tue)"][0].load_lb
+    lift_adjust.decide(conn, adj["id"], True)
+    after = s.recommend(conn, nxt, phase_kind="base").days["Push (Tue)"][0]
+    assert after.load_lb < before and "lighter" in after.note
+    assert lift_adjust.pending(conn) == []

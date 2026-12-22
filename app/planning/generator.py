@@ -60,6 +60,16 @@ PREVIEW_FACTOR = 1.08         # previews assume the week goes to plan
 MIN_WEEK_MI = 6.0
 # Sessions a week when the phase template names fewer (a template naming more wins).
 STRENGTH_PER_WEEK = {"prep": 3, "base": 3, "build": 2, "peak": 1, "race": 0, "transition": 1, "return": 3}
+# Patrick, Dec 22 2026: lift hard (3 sessions a week) until May, then Ironman mode. The
+# 70.3 build templates hold 2 lifting days; the third is an upper-body day placed by the rules.
+LIFT_HARD_UNTIL = date(2027, 5, 2)
+EXTRA_LIFT_LABEL = "Upper (bench + row, hypertrophy)"
+
+
+def strength_per_week(kind: str, ws: date) -> int:
+    if kind == "build" and ws <= LIFT_HARD_UNTIL:
+        return 3
+    return STRENGTH_PER_WEEK.get(kind, 2)
 KEY_KINDS = {("run", "long"), ("run", "tempo"), ("run", "race_pace"), ("bike", "long"),
              ("bike", "threshold"), ("swim", "css"), ("run", "test"), ("bike", "test"), ("swim", "test"),
              ("bike", "rollers"), ("run", "hills"),          # Chattanooga library (app/planning/library.py)
@@ -710,7 +720,7 @@ def _place_strength(drafts: list[Draft], ws: date, today: date, kind: str, gate_
     endurance session."""
     template = [x for x in drafts if x.sport == "strength"]
     endurance = [x for x in drafts if x.sport != "strength"]
-    per_week = STRENGTH_PER_WEEK.get("return" if returning else kind, 2)
+    per_week = strength_per_week("return" if returning else kind, ws)
     total = len(template) if template_total is None else template_total
     n = max(0, max(per_week, len(template)) - already)
     if total >= per_week:
@@ -735,8 +745,12 @@ def _place_strength(drafts: list[Draft], ws: date, today: date, kind: str, gate_
     filler = 0
     while len(wanted) < n and filler < 7:
         filler += 1
-        wanted.append(Draft(ws + timedelta(days=2), "strength", "template", "Strength: Full-body",
-                            label="Full-body (moderate)"))
+        if kind == "build" and ws <= LIFT_HARD_UNTIL and not returning:
+            wanted.append(Draft(ws + timedelta(days=4), "strength", "template", f"Strength: {EXTRA_LIFT_LABEL}",
+                                label=EXTRA_LIFT_LABEL))
+        else:
+            wanted.append(Draft(ws + timedelta(days=2), "strength", "template", "Strength: Full-body",
+                                label="Full-body (moderate)"))
     placed: list[Draft] = []
     used: set = set()
     for x in wanted:

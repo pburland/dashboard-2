@@ -69,7 +69,7 @@ def test_surplus_by_day_and_cut():
 def test_hypertrophy_backoffs():
     bench = strength.ROUTINE["Push (Tue)"][0]
     sets, reps, load = strength._backoff(bench, 5, 135)
-    assert (sets, reps) == (3, 8) and 110 <= load <= 125
+    assert (sets, reps) == (4, 8) and 110 <= load <= 125
 
 
 @needs_db
