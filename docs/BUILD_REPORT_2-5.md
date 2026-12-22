@@ -64,5 +64,7 @@
 
 ## Seen while building, not built (scope)
 - Recording doctor clearance is still a seed/SQL step; an in-app "I've been cleared" button (that records
-  the criteria and starts the return) would remove that.
+  the criteria and starts the return) would remove that. **Done Oct 4 2026** (Today screen, `POST /api/health/clear`).
 - Push notifications for proposals and the check-in (the brief's 30-min nudge) wait on push sending.
+  **Done:** push sending, proposals and the check-in nudge Oct 4 2026; the nudge timed from the real
+  activity (30 min after it ends) Dec 20 2026.

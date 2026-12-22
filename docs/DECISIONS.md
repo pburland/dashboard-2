@@ -204,3 +204,13 @@ those, so workouts he makes himself are never touched; nothing is sent when
 nothing changed. Uses the same unofficial Garmin login as the sync. Starts
 Nov 23 2026 (the Japan trip runs were put on Garmin by hand). Strength stays in
 Hevy.
+
+## 2026-12-20: "How was it?" after the real workout
+The check-in nudge was timed from the suggested end (+1 h), so a late session
+got "How was it?" before he'd trained, because Garmin was only read at 3 and
+5:30 AM. Now, while today's ride, run or swim has no activity, Garmin alone is
+read every 30 min (weekdays 4:30-9:30 PM, weekends 7 AM-9:30 PM) and stops once
+the session is matched. A finished session, or an extra activity, without a
+check-in gets "How was it?" 30 min after it ends (the brief's nudge). The
+night-before reminder is kept as a fallback, held back until 8:30 PM while the
+session has no activity, then sent with its "Didn't do it" option.

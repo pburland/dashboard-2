@@ -5,7 +5,9 @@ Patrick's rules (2026-10-04):
   * 8:30 PM the night before a training day: tomorrow's sessions, best time, weather.
   * 5:45 AM, only if something changed overnight: safety (readiness, resting
     HR, heat, check-in caution) and plan changes / changes awaiting OK.
-  * "How was it?" 1 hour after the suggested end of each session.
+  * "How was it?" 30 minutes after the session really ends (the evening
+    Garmin check sees the activity); 1 hour after the suggested end is only
+    the fallback, held back until 8:30 PM while the session has no activity.
   * Weekly report ready (Sunday evening).
   * During a health hold: only the report, plus "Cleared by your doctor?"
     on the expected clearance date and every 3 days after.
@@ -31,6 +33,10 @@ EVENING_AT = time(20, 30)
 MORNING_AT = time(5, 45)
 CLEARANCE_AT = time(9, 0)
 CLEARANCE_EVERY_DAYS = 3
+POST_WORKOUT = timedelta(minutes=30)     # brief: "How was it?" 30 min after the workout
+CHECKIN_LAST_CALL = time(20, 30)         # a fallback with no activity yet waits until then
+DEFER_STEP = timedelta(minutes=30)
+ENDURANCE = ("run", "bike", "swim")
 KINDS = ("workout", "plan", "safety", "checkin", "report", "clearance", "approval")
 
 
@@ -58,6 +64,13 @@ def _quiet(t: time) -> bool:
 
 def _still_relevant(conn, n: dict) -> bool:
     """A check-in reminder is moot once he has checked in or the session changed."""
+    if n["kind"] == "checkin" and (n["data"] or {}).get("activity_id") and not (n["data"] or {}).get("planned_workout_id"):
+        aid = n["data"]["activity_id"]
+        row = conn.execute(
+            """select not exists (select 1 from check_ins c where c.activity_id = %s) as open,
+                      not exists (select 1 from planned_workouts w where w.activity_id = %s) as extra""",
+            (aid, aid)).fetchone()
+        return row["open"] and row["extra"]
     if n["kind"] == "checkin":
         pid = (n["data"] or {}).get("planned_workout_id")
         row = conn.execute(
@@ -68,6 +81,22 @@ def _still_relevant(conn, n: dict) -> bool:
         ep = db.open_episode(conn)
         return bool(ep) and ep.return_started_on is None
     return True
+
+
+def _wait_for_activity(conn, n: dict, now: datetime) -> bool:
+    """The fallback "How was it?" (from the night before's schedule) holds off
+    while today's ride, run or swim has no activity yet: he may simply be
+    training later than suggested. At 8:30 PM it goes anyway, with its
+    "Didn't do it" option."""
+    pid = (n["data"] or {}).get("planned_workout_id")
+    if n["kind"] != "checkin" or not pid or (n["data"] or {}).get("activity_id"):
+        return False
+    if now.time() >= CHECKIN_LAST_CALL:
+        return False
+    w = conn.execute("select plan_date, sport, activity_id, status from planned_workouts where id = %s",
+                     (pid,)).fetchone()
+    return bool(w) and w["sport"] in ENDURANCE and w["status"] == "planned" and w["activity_id"] is None \
+        and w["plan_date"] == now.date()
 
 
 def dispatch(conn, now: datetime | None = None, sender=None, only_tests: bool = False) -> list[dict]:
@@ -81,6 +110,9 @@ def dispatch(conn, now: datetime | None = None, sender=None, only_tests: bool = 
         + ("and kind = 'test' " if only_tests else "") + "order by not_before, id", (now,)).fetchall()]
     due_live = []
     for n in due:
+        if not only_tests and _wait_for_activity(conn, n, now):
+            conn.execute("update notifications set not_before = %s where id = %s", (now + DEFER_STEP, n["id"]))
+            continue
         if _still_relevant(conn, n):
             due_live.append(n)
         else:
@@ -188,6 +220,63 @@ def evening(conn, today: date) -> int:
                  url=f"/?checkin={s['id']}", dedupe=f"checkin:{s['id']}", not_before=at,
                  data={"planned_workout_id": s["id"]}):
             n += 1
+    conn.commit()
+    return n
+
+
+def _activity_end(a: dict) -> datetime | None:
+    if a["start_utc"] is not None:
+        start = a["start_utc"]
+    elif a["start_local"] is not None:
+        start = a["start_local"].replace(tzinfo=clock.tz())
+    else:
+        return None
+    return start + timedelta(seconds=a["duration_s"] or a["moving_s"] or 0)
+
+
+def after_activities(conn, today: date, now: datetime | None = None) -> int:
+    """After a sync: "How was it?" 30 min after each finished session that has
+    no check-in (today's or yesterday's; a planned one or an extra). A reminder
+    already queued from the evening schedule is moved to that time instead."""
+    now = now or clock.now()
+    if not prefs(conn).get("checkin", True):
+        return 0
+    rows = conn.execute(
+        """select w.id as planned_workout_id, w.title, a.id as activity_id, a.start_utc, a.start_local,
+                  a.duration_s, a.moving_s
+           from planned_workouts w join activities a on a.id = w.activity_id
+           where w.plan_date between %(y)s and %(t)s
+             and not exists (select 1 from check_ins c where c.planned_workout_id = w.id)
+           union all
+           select null, coalesce(a.title, initcap(a.sport)), a.id, a.start_utc, a.start_local,
+                  a.duration_s, a.moving_s
+           from activities a
+           where a.local_date between %(y)s and %(t)s
+             and not exists (select 1 from planned_workouts w where w.activity_id = a.id)
+             and not exists (select 1 from check_ins c where c.activity_id = a.id)""",
+        {"y": today - timedelta(days=1), "t": today}).fetchall()
+    n = 0
+    for r in rows:
+        end = _activity_end(r)
+        if end is None:
+            continue
+        at = max(end + POST_WORKOUT, now)
+        pid = r["planned_workout_id"]
+        if pid:
+            key, url = f"checkin:{pid}", f"/?checkin={pid}"
+            data = {"planned_workout_id": pid, "activity_id": r["activity_id"]}
+        else:
+            key, url = f"checkin:activity:{r['activity_id']}", "/"
+            data = {"activity_id": r["activity_id"]}
+        got = conn.execute(
+            """insert into notifications (kind, title, body, url, dedupe_key, not_before, data)
+               values ('checkin', 'How was it?', %s, %s, %s, %s, %s)
+               on conflict (dedupe_key) do update set not_before = excluded.not_before, data = excluded.data
+                 where notifications.status = 'queued'
+                   and (notifications.data->>'activity_id') is null
+               returning id""",
+            (f"{r['title']}: three taps.", url, key, at, Jsonb(data))).fetchone()
+        n += got is not None
     conn.commit()
     return n
 

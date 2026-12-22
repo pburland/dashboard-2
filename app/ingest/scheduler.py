@@ -3,6 +3,9 @@
   03:00 ET  nightly   sync the last 3 days
   05:30 ET  morning   sync the last 2 days, then heat + readiness checks
   startup   backfill  once, 365 days, if no backfill has ever succeeded
+  evenings activity  every 30 min while today's ride, run or swim has no
+                      activity yet (weekdays 16:30-21:30, weekends 07:00-21:30):
+                      Garmin only, then "How was it?" 30 min after it ends
   Sun 19:00 weekly    sync the week, write the weekly report, re-plan the
                       next 3 weeks (catches up the next day if missed)
 
@@ -87,6 +90,37 @@ def readiness_due(conn, now: datetime) -> bool:
     return not recent
 
 
+# Garmin is otherwise read at 03:00 and 05:30, so a "How was it?" could only
+# guess when he trained. While today's endurance session is open, look in
+# every half hour across his training windows (weekdays after work, weekends
+# all day) and stop once it's matched.
+ACTIVITY_EVERY_MIN = 30
+ACTIVITY_WEEKDAY_FROM, ACTIVITY_WEEKEND_FROM, ACTIVITY_UNTIL = time(16, 30), time(7, 0), time(21, 30)
+
+
+def activity_poll_due(conn, now: datetime) -> bool:
+    start = ACTIVITY_WEEKEND_FROM if now.weekday() >= 5 else ACTIVITY_WEEKDAY_FROM
+    if not (start <= now.time() < ACTIVITY_UNTIL):
+        return False
+    open_session = conn.execute(
+        """select 1 from planned_workouts where plan_date = %s and status = 'planned'
+           and activity_id is null and sport in ('run','bike','swim') limit 1""", (now.date(),)).fetchone()
+    if not open_session:
+        return False
+    recent = conn.execute(
+        "select 1 from sync_runs where kind = 'activity' and started_at > %s - make_interval(mins => %s)",
+        (now, ACTIVITY_EVERY_MIN)).fetchone()
+    return not recent
+
+
+def _activity_poll() -> dict:
+    from app import notify
+    out = runner.run("activity", days=1, only=("garmin", "evaluate"))
+    with db.connect() as conn:
+        out["checkin_nudges"] = notify.after_activities(conn, clock.today())
+    return out
+
+
 def report_week_due(now: datetime, have: set) -> date | None:
     """Monday of the week to report on, if its report is due and missing.
     The latest week ending on a Sunday is due from Sunday 19:00."""
@@ -119,7 +153,7 @@ def _weekly(ws) -> None:
 
 def tick() -> list[str]:
     now = clock.now()
-    weekly, oura_catchup = None, False
+    weekly, oura_catchup, activity = None, False, False
     with db.connect() as conn:
         if _backfill_needed(conn):
             todo = [("backfill", BACKFILL_DAYS, False)]
@@ -130,6 +164,7 @@ def tick() -> list[str]:
                 "select week_start from weekly_summaries where week_start >= %s",
                 (now.date() - timedelta(days=21),)).fetchall()}
             oura_catchup = readiness_due(conn, now)
+            activity = activity_poll_due(conn, now)
             tried = conn.execute("select 1 from sync_runs where kind = 'weekly' and started_at > now() - interval '6 hours'").fetchone()
             weekly = None if tried else report_week_due(now, have)
     for kind, days, morning in todo:
@@ -138,6 +173,9 @@ def tick() -> list[str]:
     if not todo and oura_catchup:
         runner.run("oura", days=1, only=("oura",))
         todo.append(("oura", 1, False))
+    if not todo and activity:
+        log.warning("evening activity check: %s", _activity_poll())
+        todo.append(("activity", 1, False))
     if weekly:
         log.warning("weekly report for %s", weekly)
         _weekly(weekly)
