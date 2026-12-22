@@ -107,8 +107,11 @@ def recent_hours(conn, ws: date, weeks: int = 3) -> float:
 
 
 def _strength_min(drafts, kind: str) -> float:
-    from app.planning.generator import STRENGTH_PER_WEEK
-    n = max(sum(1 for x in drafts if x.sport == "strength"), STRENGTH_PER_WEEK.get(kind, 0))
+    from app.planning.generator import STRENGTH_PER_WEEK, strength_per_week
+    ws = min((x.date for x in drafts), default=None)
+    ws = ws - timedelta(days=ws.weekday()) if ws else None
+    n = max(sum(1 for x in drafts if x.sport == "strength"),
+            strength_per_week(kind, ws) if ws else STRENGTH_PER_WEEK.get(kind, 0))
     return n * STRENGTH_MIN.get(kind, 45)
 
 

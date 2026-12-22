@@ -634,6 +634,26 @@ def api_test_decision(test_id: int, choice: str) -> dict:
     return {"ok": True, "status": row["status"]}
 
 
+@app.post("/api/lift-adjust/{adj_id}/{choice}", dependencies=[Depends(require_admin)])
+def api_lift_adjust(adj_id: int, choice: str) -> dict:
+    """Apply or dismiss a lifting change proposed after a hard or painful check-in."""
+    from app import db, lift_adjust
+    if choice not in ("apply", "dismiss"):
+        raise HTTPException(404, "not found")
+    with db.connect() as conn:
+        row = lift_adjust.decide(conn, adj_id, choice == "apply")
+        if row and row["status"] == "applied":
+            try:
+                from app import clock
+                from app.integrations import hevy_push
+                hevy_push.sync(conn, clock.today())
+            except Exception:
+                pass                      # Hevy is a convenience; the app shows the weights
+    if not row:
+        raise HTTPException(409, "that change isn't waiting for a decision")
+    return {"ok": True, "status": row["status"]}
+
+
 def require_audit(x_audit_key: str | None = Header(default=None),
                   x_admin_token: str | None = Header(default=None),
                   training_token: str | None = Cookie(default=None)) -> None:

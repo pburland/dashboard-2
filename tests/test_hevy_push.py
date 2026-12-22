@@ -18,7 +18,7 @@ class FakeHevy:
         self.titles = ["Bench Press (Barbell)", "Incline Bench Press (Dumbbell)", "Overhead Press (Barbell)",
                        "Chest Fly (Dumbbell)", "Triceps Pushdown", "Lateral Raise (Dumbbell)", "Bent Over Row (Barbell)",
                        "Pull Up", "Lat Pulldown (Cable)", "Romanian Deadlift (Barbell)", "Face Pull",
-                       "Bicep Curl (Dumbbell)", "Hammer Curl (Dumbbell)", "Lying Neck Curls", "Squat (Barbell)",
+                       "Bicep Curl (Dumbbell)", "Hammer Curl (Dumbbell)", "Lying Neck Curls", "Squat (Barbell)", "Cable Fly Crossovers", "Chest Dip",
                        "Leg Press (Machine)", "Leg Extension (Machine)", "Seated Leg Curl (Machine)",
                        "Overhead Triceps Extension (Cable)", "Standing Calf Raise (Machine)"]       # no neck extension
 
@@ -63,7 +63,7 @@ def test_writes_the_weeks_sessions_into_his_three_routines(conn):
     assert "Push" in push["title"] and push["title"].startswith(("Mon", "Tue", "Wed", "Thu"))
     bench = push["exercises"][0]
     assert bench["exercise_template_id"] == "t0" and bench["rest_seconds"] == 180
-    assert len(bench["sets"]) == 4 and bench["sets"][1]["reps"] == 8            # top set + 3 back-offs of 8
+    assert len(bench["sets"]) == 5 and bench["sets"][1]["reps"] == 8            # top set + 4 back-offs of 8
     incline = push["exercises"][1]
     assert incline["sets"][0]["rep_range"] == {"start": 8, "end": 12} and incline["rest_seconds"] == 90
     assert "How:" in incline["notes"]

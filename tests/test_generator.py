@@ -204,3 +204,10 @@ def test_friday_replan_does_not_make_up_lifting_days_that_passed(conn):
     # From Monday the whole template applies: Push, Pull, Legs.
     full = g.plan_week(conn, WS, basis_mi=18, today=WS - timedelta(days=1))
     assert sorted(x.date.weekday() for x in full.drafts if x.sport == "strength") == [1, 2, 3]
+
+
+def test_three_lifting_days_in_the_build_until_may():
+    from app.planning import generator as g
+    assert g.strength_per_week("build", date(2027, 4, 19)) == 3
+    assert g.strength_per_week("build", date(2027, 5, 3)) == 2
+    assert g.strength_per_week("base", date(2027, 1, 4)) == 3

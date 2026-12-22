@@ -59,16 +59,27 @@ def _backfill_needed(conn) -> bool:
 
 WEEKLY_AT = time(19, 0)
 # Oura scores readiness only after the ring syncs with the phone in the
-# morning, often after the 05:30 run: re-fetch Oura until it's there.
-READINESS_FROM, READINESS_UNTIL = time(6, 0), time(12, 0)
+# morning, and a score synced while he is still asleep covers only part of the
+# night. Patrick (Dec 22 2026): measure no earlier than 9:30 AM. From 9:30 the
+# app re-fetches Oura every 30 minutes until noon, until it holds a score synced
+# after 9:30; that fetch replaces any earlier, partial one.
+READINESS_FROM, READINESS_UNTIL = time(9, 30), time(12, 0)
 READINESS_EVERY_MIN = 30
+
+
+def readiness_final(synced_at, day, tz) -> bool:
+    """True if a recovery row for ``day`` was synced after 9:30 that morning (or later)."""
+    if synced_at is None:
+        return False
+    local = synced_at.astimezone(tz) if synced_at.tzinfo else synced_at.replace(tzinfo=tz)
+    return local >= datetime.combine(day, READINESS_FROM, tzinfo=tz)
 
 
 def readiness_due(conn, now: datetime) -> bool:
     if not (READINESS_FROM <= now.time() < READINESS_UNTIL):
         return False
-    have = conn.execute("select readiness from recovery where day = %s", (now.date(),)).fetchone()
-    if have and have["readiness"] is not None:
+    have = conn.execute("select readiness, synced_at from recovery where day = %s", (now.date(),)).fetchone()
+    if have and have["readiness"] is not None and readiness_final(have["synced_at"], now.date(), now.tzinfo):
         return False
     recent = conn.execute(
         "select 1 from sync_runs where kind = 'oura' and started_at > now() - make_interval(mins => %s)",
