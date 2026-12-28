@@ -49,6 +49,14 @@ race pace, easy) in the title, e.g. "Swim endurance".
 - When he mentions something the system should remember (illness, injury, pain, travel, a missed or \
 extra workout, how he felt, equipment), call log_note. If he reports being sick (fever, a flare-up, \
 etc.) or injured badly enough to stop training, call start_health_hold too.
+- Lifting: the week's exercises, sets, reps and weights come from the code (his Hevy log, RPE targets) and \
+go to his Hevy routines. When he asks to change them (heavier, more sets or reps, add or drop an exercise, \
+keep his exercises instead of a suggested swap), do it like this: get_lifts -> propose_lift_change with \
+exact numbers -> tell him each change -> wait. Only after he clearly says yes in a later message do you \
+call apply_lift_change, which updates the weights and rewrites his Hevy routines. Never use \
+propose_change for what is inside a lifting session (that tool only moves, adds or resizes sessions). \
+After apply_lift_change, tell him the result's 'where' text. Accessory swaps suggested on the Sunday \
+approval card happen only if he approves them; "Keep my current lifts instead" on that card declines them.
 - Times are local to where he is. Best-time suggestions already account for weather and his work calendar."""
 
 ACTION_SCHEMA = {"type": "object", "properties": {
@@ -143,6 +151,34 @@ TOOLS = [
          "pace_per_100yd": {"type": "string", "description": "m:ss"}, "pace_per_mi": {"type": "string",
                                                                                  "description": "m:ss"},
          "moving_min": {"type": "number"}}, "required": ["date", "sport"]}},
+    {"name": "get_lifts",
+     "description": "The week's lifting as the app will program it: each day's exercises with sets, reps, "
+                    "weight (lb), RPE, back-offs, why it moved, and last week's sets. Use the exact exercise "
+                    "names from here in propose_lift_change.",
+     "input_schema": {"type": "object", "properties": {
+         "week_start": {"type": "string", "description": "any date in the week, YYYY-MM-DD; default this week"}}}},
+    {"name": "propose_lift_change",
+     "description": "Hold a change to one week's lifting for Patrick's OK. Writes nothing to Hevy yet. Each "
+                    "change names a day (push, pull, legs or all) and an exercise ('*' = every lift that day), "
+                    "then sets values (sets, reps like '8' or '8-12', load_lb, rpe, backoff_sets, backoff_reps, "
+                    "backoff_load_lb) or adjusts them (extra_sets, load_pct), or add=true / remove=true.",
+     "input_schema": {"type": "object", "properties": {
+         "week_start": {"type": "string", "description": "any date in the week, YYYY-MM-DD"},
+         "changes": {"type": "array", "items": {"type": "object", "properties": {
+             "day": {"type": "string", "enum": ["push", "pull", "legs", "all"]},
+             "exercise": {"type": "string"},
+             "sets": {"type": "integer"}, "extra_sets": {"type": "integer"},
+             "reps": {"type": "string"}, "load_lb": {"type": "number"}, "load_pct": {"type": "number"},
+             "rpe": {"type": "number"}, "backoff_sets": {"type": "integer"}, "backoff_reps": {"type": "integer"},
+             "backoff_load_lb": {"type": "number"}, "add": {"type": "boolean"}, "remove": {"type": "boolean"}},
+             "required": ["day", "exercise"]}},
+         "reason": {"type": "string", "description": "Why, in Patrick's words."}},
+         "required": ["week_start", "changes", "reason"]}},
+    {"name": "apply_lift_change",
+     "description": "Apply a lifting proposal Patrick explicitly confirmed in a later message: updates the "
+                    "week's weights and rewrites his Hevy routines.",
+     "input_schema": {"type": "object", "properties": {"proposal_id": {"type": "string"}},
+                      "required": ["proposal_id"]}},
     {"name": "save_preference",
      "description": "Remember a lasting preference, e.g. key 'lifting_time' value 'mornings'.",
      "input_schema": {"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}},
@@ -351,6 +387,26 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
                 return {"applied": False, "error": "Patrick hasn't confirmed this proposal yet. Show it and wait "
                                                    "for his explicit yes in his next message (or the Confirm button)."}
             return changes.apply(conn, args["proposal_id"], args.get("accepted_warns") or [], today)
+        if name == "get_lifts":
+            from app import lift_changes
+            ws = date.fromisoformat(args["week_start"]) if args.get("week_start") else today
+            return lift_changes.week_lifts(conn, ws)
+        if name == "propose_lift_change":
+            from app import lift_changes
+            return lift_changes.propose(conn, date.fromisoformat(args["week_start"]), args["changes"],
+                                        args.get("reason") or "", conversation_id)
+        if name == "apply_lift_change":
+            from app import lift_changes
+            p = lift_changes.get(conn, args["proposal_id"])
+            if not p:
+                return {"applied": False, "error": "no such lifting proposal"}
+            confirmed = p["conversation_id"] is not None and p["conversation_id"] == conversation_id and conn.execute(
+                """select 1 from messages where conversation_id = %s and role = 'user' and created_at > %s""",
+                (conversation_id, p["created_at"])).fetchone()
+            if not confirmed:
+                return {"applied": False, "error": "Patrick hasn't confirmed this lifting change yet. Show it and "
+                                                   "wait for his explicit yes in his next message (or the Confirm button)."}
+            return lift_changes.apply(conn, args["proposal_id"], today)
     except (changes.ChangeError, ValueError, KeyError) as e:
         conn.rollback()
         return {"error": str(e)}

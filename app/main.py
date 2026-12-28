@@ -634,6 +634,21 @@ def api_test_decision(test_id: int, choice: str) -> dict:
     return {"ok": True, "status": row["status"]}
 
 
+@app.post("/api/lift-changes/{proposal_id}/{choice}", dependencies=[Depends(require_admin)])
+def api_lift_change(proposal_id: str, choice: str) -> dict:
+    """The Confirm / Cancel buttons on a lifting change the Coach chat proposed (the tap is the OK)."""
+    from app import clock, db, lift_changes
+    if choice not in ("apply", "cancel"):
+        raise HTTPException(404, "not found")
+    try:
+        with db.connect() as conn:
+            if choice == "cancel":
+                return {"cancelled": lift_changes.cancel(conn, proposal_id)}
+            return lift_changes.apply(conn, proposal_id, clock.today())
+    except lift_changes.LiftChangeError as e:
+        raise HTTPException(404, str(e))
+
+
 @app.post("/api/lift-adjust/{adj_id}/{choice}", dependencies=[Depends(require_admin)])
 def api_lift_adjust(adj_id: int, choice: str) -> dict:
     """Apply or dismiss a lifting change proposed after a hard or painful check-in."""

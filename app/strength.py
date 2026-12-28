@@ -483,6 +483,8 @@ def recommend(conn, ws: date, *, phase_kind: str = "base", cutting: bool = False
                 if r.rpe:
                     r.rpe = min(r.rpe, DELOAD_RPE)
     _apply_adjustments(conn, plan)
+    from app import lift_changes
+    lift_changes.apply_to_plan(plan, lift_changes.applied(conn, ws))    # what he confirmed in the Coach chat
     from app import plates
     for recs in plan.days.values():
         for r in recs:

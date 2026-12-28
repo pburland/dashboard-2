@@ -262,7 +262,7 @@ function proposalCard(p) {
   if (p.status === 'refused' || stops.length)
     return `<div class="prop refused"><div class="label">Not allowed</div>${changes.map(c => `<div>${esc(c)}</div>`).join('')}
       ${stops.map(f => `<div class="flagline"><span class="pill stop">✕</span><span>${esc(f.message)}</span></div>`).join('')}</div>`;
-  return `<div class="prop" data-id="${id}"><div class="label">Proposed change${p.reason ? ' · ' + esc(p.reason) : ''}</div>
+  return `<div class="prop" data-id="${id}"><div class="label">Proposed ${p.kind === 'lift' ? 'lifting ' : ''}change${p.reason ? ' · ' + esc(p.reason) : ''}</div>
     ${changes.map(c => `<div class="chg">${esc(c)}</div>`).join('')}
     ${warns.map(f => `<label class="ack"><input type="checkbox" value="${esc(f.key)}"> I accept: ${esc(f.message)}</label>`).join('')}
     <div class="prop-btns"><button class="primary-btn" data-act="apply"${warns.length ? ' disabled' : ''}>Confirm</button>
@@ -277,7 +277,8 @@ function wireProposals(root) {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
-        const r = await post(`/api/plan/proposals/${id}/apply`, {accepted_warns: boxes.map(b => b.value)}, 30000);
+        const r = id.startsWith('lift-') ? await post(`/api/lift-changes/${id}/apply`, {}, 90000)
+          : await post(`/api/plan/proposals/${id}/apply`, {accepted_warns: boxes.map(b => b.value)}, 30000);
         if (r.applied) {
           el.innerHTML = `<div class="label">Done</div>${(r.changes || []).map(c => `<div>${esc(c)}</div>`).join('')}${r.where ? `<div class="n4m" style="margin-top:6px">${esc(r.where)}</div>` : ''}`;
           setTimeout(start, 400);
@@ -288,7 +289,7 @@ function wireProposals(root) {
       } catch (e) { el.querySelector('.prop-msg').textContent = e.message; btn.disabled = false; }
     };
     el.querySelector('[data-act=cancel]').onclick = async () => {
-      try { await post(`/api/plan/proposals/${id}/cancel`, {}, 15000); } catch {}
+      try { await post(id.startsWith('lift-') ? `/api/lift-changes/${id}/cancel` : `/api/plan/proposals/${id}/cancel`, {}, 15000); } catch {}
       el.innerHTML = '<div class="n4m">Cancelled. Nothing changed.</div>';
     };
   });
@@ -764,13 +765,14 @@ function chatMsg(role, html, extra = '') {
   return $('chatlog').lastElementChild;
 }
 function actsHtml(acts) {
-  return (acts || []).filter(a => ['propose_change', 'replan_week'].includes(a.tool) && a.result && a.result.proposal_id)
+  return (acts || []).filter(a => ['propose_change', 'replan_week', 'propose_lift_change'].includes(a.tool) && a.result && a.result.proposal_id)
     .map(a => proposalCard(a.result)).join('') + actsLine(acts);
 }
 function actsLine(acts) {
   const words = (acts || []).map(a => a.tool === 'log_note' ? `Noted (${a.input.type})`
     : a.tool === 'start_health_hold' && a.result.opened ? 'Health hold started'
     : a.tool === 'apply_change' && a.result.applied ? 'Plan updated'
+    : a.tool === 'apply_lift_change' && a.result.applied ? 'Lifting updated in Hevy'
     : a.tool === 'add_travel' && a.result.saved ? 'Trip saved'
     : a.tool === 'save_preference' && a.result.saved ? 'Preference saved' : '').filter(Boolean);
   return words.length ? `<div class="acts">✓ ${esc(words.join(' · '))}</div>` : '';

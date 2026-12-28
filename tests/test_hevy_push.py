@@ -78,3 +78,37 @@ def test_sunday_programs_the_coming_week_once_approved(conn):
     assert hp.target_week(conn, sunday) is None
     conn.execute("insert into plan_approvals (week_start, sessions) values (%s, '{}')", (WS,))
     assert hp.target_week(conn, sunday) == WS
+
+
+@needs_db
+def test_a_lifting_change_from_the_chat_reaches_hevy_only_after_his_ok(conn):
+    """Dec 28 2026: the Coach chat proposes exact lifting changes; Confirm rewrites Hevy."""
+    from app import chat, lift_changes, strength
+    conn.execute("insert into plan_approvals (week_start, sessions) values (%s, '{}')", (WS,))
+    cid = conn.execute("insert into conversations (title) values ('lifts') returning id").fetchone()["id"]
+    lifts = chat.run_tool(conn, "get_lifts", {"week_start": str(WS)}, WS, conversation_id=cid)
+    assert any(x["exercise"] == "Squat (Barbell)" for x in lifts["days"]["Legs (Thu)"])
+    p = chat.run_tool(conn, "propose_lift_change", {"week_start": str(WS), "reason": "more volume", "changes": [
+        {"day": "legs", "exercise": "Squat (Barbell)", "sets": 1, "load_lb": 185, "backoff_sets": 5},
+        {"day": "legs", "exercise": "Leg Press (Machine)", "extra_sets": 1},
+        {"day": "push", "exercise": "Cable Fly Crossovers", "add": True, "sets": 3, "reps": "12-15", "load_lb": 30},
+        {"day": "pull", "exercise": "Face Pull", "remove": True}]}, WS, conversation_id=cid)
+    assert p["proposal_id"].startswith("lift-") and any("185 lb" in c for c in p["changes"])
+    blocked = chat.run_tool(conn, "apply_lift_change", {"proposal_id": p["proposal_id"]}, WS, conversation_id=cid)
+    assert blocked["applied"] is False and "confirmed" in blocked["error"]      # no yes yet
+    bad = chat.run_tool(conn, "propose_lift_change", {"week_start": str(WS), "reason": "x", "changes": [
+        {"day": "legs", "exercise": "Flying Squirrel"}]}, WS, conversation_id=cid)
+    assert bad["status"] == "refused"
+    api = FakeHevy()
+    out = lift_changes.apply(conn, p["proposal_id"], WS, api=api)             # the Confirm button
+    assert out["applied"] and "Hevy" in out["where"]
+    plan = strength.for_week(conn, WS)
+    legs = {r.exercise: r for r in plan.days["Legs (Thu)"]}
+    assert legs["Squat (Barbell)"].load_lb == 185 and legs["Squat (Barbell)"].backoff[0] == 5
+    assert legs["Leg Press (Machine)"].sets == 4
+    assert any(r.exercise == "Cable Fly Crossovers" and r.sets == 3 for r in plan.days["Push (Tue)"])
+    assert not any(r.exercise == "Face Pull" for r in plan.days["Pull (Wed)"])
+    legs_routine = next(b["routine"] for path, b in api.puts if "Legs" in b["routine"]["title"])
+    sq = legs_routine["exercises"][0]
+    assert len(sq["sets"]) == 6 and abs(sq["sets"][0]["weight_kg"] - hp.kg(185)) < 0.01
+    assert lift_changes.apply(conn, p["proposal_id"], WS, api=api)["applied"] is False   # once only
