@@ -71,6 +71,10 @@ def run(kind: str = "manual", days: int = 3, morning: bool = False, only: tuple[
                 prof = evaluate.profile(conn)
                 out = g_ingest.sync(conn, client, start, today, prof.get("resting_hr_baseline"),
                                     prof.get("max_hr_observed"))
+                try:
+                    out |= g_ingest.sync_weigh_ins(conn, client, today)
+                except Exception as e:                     # weigh-ins are a bonus; activities are what matter
+                    out["weigh_ins_error"] = f"{type(e).__name__}: {e}"[:200]
                 out["token_renewed"] = persist()
                 return out
 

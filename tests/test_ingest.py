@@ -180,6 +180,38 @@ def test_hevy_weigh_ins_never_replace_a_scan(conn_now):
     assert body["weight_lb"] == 159.0 and body["bf_pct"] == 19.4 and body["composition_day"] == date(2026, 9, 18)
 
 
+
+def test_parse_garmin_weigh_ins_keeps_last_of_day_in_lb():
+    from app.ingest import garmin as gi
+    rows = gi.parse_weigh_ins({"dateWeightList": [
+        {"calendarDate": "2026-12-28", "weight": 72500.0, "bodyFat": 18.2, "muscleMass": 33100, "timestampGMT": 1},
+        {"calendarDate": "2026-12-28", "weight": 72100.0, "bodyFat": 18.0, "timestampGMT": 2},
+        {"calendarDate": "2026-12-27", "weight": 72800.0, "bodyFat": None},
+        {"calendarDate": "2026-12-26", "weight": None}]})
+    by = {r["day"]: r for r in rows}
+    assert set(by) == {"2026-12-28", "2026-12-27"}
+    assert by["2026-12-28"]["weight_lb"] == 159.0 and by["2026-12-28"]["bf_pct"] == 18.0
+    assert by["2026-12-27"]["bf_pct"] is None
+
+
+@needs_db
+def test_garmin_weigh_ins_beat_hevy_but_not_dexa(conn_now):
+    from app.ingest import garmin as gi, hevy as h
+    conn = conn_now
+
+    class C:
+        def get_body_composition(self, start, end):
+            return {"dateWeightList": [{"calendarDate": "2026-10-20", "weight": 72100.0, "bodyFat": 18.4},
+                                       {"calendarDate": "2026-09-18", "weight": 75000.0}]}
+    assert gi.sync_weigh_ins(conn, C(), date(2026, 10, 21))["weigh_ins"] == 2
+    rows = {r["day"].isoformat(): r for r in conn.execute("select * from body_metrics").fetchall()}
+    assert rows["2026-10-20"]["source"] == "garmin" and rows["2026-10-20"]["weight_lb"] == 159.0
+    assert rows["2026-09-18"]["source"] == "dexa"            # the scan wins
+    data = {"page": 1, "page_count": 1, "body_measurements": [{"date": "2026-10-20", "weight_kg": 80.0}]}
+    h.sync_body(conn, fetch=lambda path, page, pageSize: data)
+    assert conn.execute("select weight_lb from body_metrics where day = '2026-10-20'").fetchone()["weight_lb"] == 159.0
+
+
 @needs_db
 def test_long_run_gate_go_pending_fallback(conn):
     plan = conn.execute("select * from planned_workouts where plan_date = '2026-10-03' and sport = 'run'").fetchone()

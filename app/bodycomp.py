@@ -68,7 +68,7 @@ def check(conn, ws: date, phase_kind: str | None = None, apply: bool = True) -> 
     out = {"avg_lb": avgs[-1], "prev_lb": avgs[-2], "change_lb": None, "target_change_lb": None,
            "adjust": 0, "kcal_adjust": plan.get("kcal_adjust", 0), "why": ""}
     if None in avgs[-2:]:
-        out["why"] = "Not enough weigh-ins for a 7-day average yet (weigh in most mornings in Hevy)."
+        out["why"] = "Not enough weigh-ins for a 7-day average yet (step on the Garmin scale most mornings)."
         return out
     mid = ws + timedelta(days=3)
     block, prev_block = _block(plan, mid), _block(plan, mid - timedelta(days=7))

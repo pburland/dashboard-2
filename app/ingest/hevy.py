@@ -66,7 +66,7 @@ def sync(conn, tz, fetch=api.get) -> dict:
 BODY_UPSERT = """
 insert into body_metrics (day, weight_lb, source) values (%s, %s, 'hevy')
 on conflict (day) do update set weight_lb = excluded.weight_lb, source = 'hevy'
- where body_metrics.source not in ('dexa', 'manual')
+ where body_metrics.source not in ('dexa', 'manual', 'garmin')
 """
 
 

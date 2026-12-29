@@ -513,10 +513,14 @@ th{color:var(--muted);font-weight:500;letter-spacing:.06em}
 .tabs button[aria-selected=true]{color:var(--sky)}
 .tabs button[aria-selected=true] svg{filter:drop-shadow(0 0 6px rgba(79,178,231,.45))}
 :focus-visible{outline-color:var(--sky)}
-@media (max-width:520px){.wrap{padding-left:16px;padding-right:16px}.goal.primary .days{font-size:64px}.wk-big .m-v{font-size:42px}}
-/* races: the A race is the hero number; other races sit in one compact row each */
-.goals,.goals{grid-template-columns:1fr!important}
-.goal:not(.primary){display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:center;padding:14px 20px}
-.goal:not(.primary)>*{grid-column:2}
-.goal:not(.primary) .days{grid-column:1;grid-row:1/span 4;font-size:42px;margin:0}
-.goal:not(.primary) .name{margin-top:2px}
+@media (max-width:520px){.wrap{padding-left:16px;padding-right:16px}.wk-big .m-v{font-size:42px}}
+/* races: two small countdown cards side by side (Dec 29: Patrick wanted them much smaller) */
+.goals{grid-template-columns:1fr 1fr!important;gap:10px;margin-bottom:18px}
+.goals .goal,.goals .goal:first-child{grid-column:auto;display:block;padding:12px 14px;border-radius:18px}
+.goal .badge{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.goal .days,.goal.primary .days{font-size:30px;line-height:1;margin:6px 0 4px;color:var(--ink)}
+.goal.primary .days{color:var(--sky)}
+.goal .days small{font-size:11px;margin-left:4px}
+.goal .name{font-size:13px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.goal .when{font-size:11px;margin:0}
+.goal .meta{font-size:10px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

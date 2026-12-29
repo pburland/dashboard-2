@@ -61,8 +61,8 @@ def save_weight(conn, weight_lb: float, day: date, today: date, bf_pct: float | 
         """insert into body_metrics (day, weight_lb, bf_pct, source) values (%s, %s, %s, 'apple_health')
            on conflict (day) do update set weight_lb = excluded.weight_lb,
              bf_pct = coalesce(excluded.bf_pct, body_metrics.bf_pct), source = 'apple_health'
-           where body_metrics.source not in ('dexa', 'manual')
+           where body_metrics.source not in ('dexa', 'manual', 'garmin')
            returning day, weight_lb""", (day, round(weight_lb, 1), bf_pct)).fetchone()
     conn.commit()
     return {"saved": bool(r), "day": day, "weight_lb": round(weight_lb, 1),
-            "note": None if r else "kept the DEXA / hand-entered value for that day"}
+            "note": None if r else "kept the DEXA, hand-entered or Garmin scale value for that day"}

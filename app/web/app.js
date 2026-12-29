@@ -375,7 +375,7 @@ function fuelCard(f, b) {
   if (!f) return '';
   const n = x => Number(x).toLocaleString('en-US');
   const scan = b && b.composition_day ? ` (DEXA ${fmt(b.composition_day, {month: 'short', day: 'numeric'})})` : '';
-  const body = b ? `<div class="n4m" style="margin-top:8px">${b.source === 'dexa' ? 'DEXA' : 'Weight'} ${fmt(b.day, {month: 'short', day: 'numeric'})}: ${esc(Number(b.weight_lb).toFixed(1))} lb${b.bf_pct != null ? ` · ${esc(Number(b.bf_pct).toFixed(1))}% fat` : ''}${b.lean_lb != null ? ` · ${Math.round(b.lean_lb)} lb lean` : ''}${scan}</div>` : '';
+  const body = b ? `<div class="n4m" style="margin-top:8px">${b.source === 'dexa' ? 'DEXA' : b.source === 'garmin' ? 'Garmin scale' : 'Weight'} ${fmt(b.day, {month: 'short', day: 'numeric'})}: ${esc(Number(b.weight_lb).toFixed(1))} lb${b.bf_pct != null ? ` · ${esc(Number(b.bf_pct).toFixed(1))}% fat` : ''}${b.lean_lb != null ? ` · ${Math.round(b.lean_lb)} lb lean` : ''}${scan}</div>` : '';
   const day = {rest: 'Rest day', lift: 'Lifting day', easy: 'Easy day', lift_easy: 'Lift + easy day', key: 'Key session day',
                long_run: 'Long run day', long_ride: 'Long ride day'}[f.day_type];
   return `<section class="card"><div class="label">Fuel today</div>
@@ -713,7 +713,7 @@ function loadCard(ld) {
 
 function weightCard(w) {
   const d = w.days;
-  if (d.length < 2) return '<section class="card"><div class="label">Body weight · 7-day average</div><p class="muted">Log morning weigh-ins in Hevy (Body measurements) to see the trend.</p></section>';
+  if (d.length < 2) return '<section class="card"><div class="label">Body weight · 7-day average</div><p class="muted">Step on your Garmin scale most mornings to see the trend.</p></section>';
   const xs = d.map(x => x.day), now = d.at(-1), then = d[Math.max(0, d.length - 15)];
   const perWk = (now.avg7 - then.avg7) / Math.max(1, (Date.parse(now.day) - Date.parse(then.day)) / 6048e5);
   const chart = lineChart({xs, series: [

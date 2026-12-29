@@ -159,3 +159,51 @@ def sync(conn, client, start: date, end: date, rest_hr: int | None, max_hr: int 
         n += 1
         n_laps += len(laps)
     return {"activities": n, "laps": n_laps}
+
+
+# ── Garmin scale (Index) weigh-ins -> body_metrics ────────────────────────
+KG_TO_LB = 2.20462
+WEIGH_IN_DAYS = 60          # re-read two months each sync: one cheap call, catches late scale uploads
+
+BODY_UPSERT = """
+insert into body_metrics (day, weight_lb, bf_pct, source, detail) values (%s, %s, %s, 'garmin', %s::jsonb)
+on conflict (day) do update set weight_lb = excluded.weight_lb, bf_pct = excluded.bf_pct,
+  source = 'garmin', detail = body_metrics.detail || excluded.detail
+ where body_metrics.source not in ('dexa', 'manual')
+"""
+
+
+def _kg(grams) -> float | None:
+    return round(grams / 1000, 2) if grams else None
+
+
+def parse_weigh_ins(data: dict) -> list[dict]:
+    """Garmin's body composition payload -> one row per day (the last weigh-in
+    of the day). Garmin sends weight and masses in grams; body fat and water in %."""
+    by_day: dict[str, dict] = {}
+    for m in (data or {}).get("dateWeightList") or []:
+        day, grams = m.get("calendarDate"), m.get("weight")
+        if not day or not grams:
+            continue
+        ts = m.get("timestampGMT") or m.get("date") or 0
+        if day in by_day and by_day[day]["_ts"] > ts:
+            continue
+        bf = m.get("bodyFat")
+        by_day[day] = {"_ts": ts, "day": day[:10], "weight_lb": round(grams / 1000 * KG_TO_LB, 1),
+                       "bf_pct": round(bf, 1) if bf and 3 <= bf <= 50 else None,
+                       "detail": {"garmin_scale": {k: v for k, v in {
+                           "muscle_kg": _kg(m.get("muscleMass")), "bone_kg": _kg(m.get("boneMass")),
+                           "water_pct": m.get("bodyWater"), "bmi": m.get("bmi"),
+                           "source": m.get("sourceType")}.items() if v is not None}}}
+    return [{k: v for k, v in r.items() if k != "_ts"} for r in by_day.values()]
+
+
+def sync_weigh_ins(conn, client, end: date) -> dict:
+    """Garmin scale weigh-ins -> body_metrics. A DEXA or hand-entered value on
+    the same day wins; Garmin wins over Hevy and Apple Health (it is measured)."""
+    from datetime import timedelta
+    start = end - timedelta(days=WEIGH_IN_DAYS)
+    rows = parse_weigh_ins(client.get_body_composition(start.isoformat(), end.isoformat()))
+    for r in rows:
+        conn.execute(BODY_UPSERT, (r["day"], r["weight_lb"], r["bf_pct"], json.dumps(r["detail"])))
+    return {"weigh_ins": len(rows)}
