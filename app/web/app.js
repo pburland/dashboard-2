@@ -119,6 +119,8 @@ $('tokbtn').onclick = async () => {
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
   document.querySelectorAll('main').forEach(m => m.hidden = m.id !== b.dataset.tab);
+  window.scrollTo(0, 0);
+  $('goals').hidden = b.dataset.tab !== 'today';   // race countdowns live on Today only
   if (b.dataset.tab === 'plan') renderPlan();
   if (b.dataset.tab === 'trends') renderTrends();
   if (b.dataset.tab === 'reports') renderReports();
@@ -130,14 +132,18 @@ function kindOf(s) { return s.sport === 'run' && s.is_long ? 'long' : (KIND[s.sp
 
 function sessionCard(s) {
   const k = kindOf(s), [kname, color] = KIND[k], st = s.structure || {};
-  const big = [s.distance_mi != null ? `<span>${esc(s.distance_mi)}<small> mi</small></span>` : '',
-               s.duration_min ? `<span>${s.sport === 'run' ? '~' : ''}${esc(Math.round(s.duration_min))}<small> min</small></span>` : '',
-               s.max_zone && s.sport !== 'strength' ? `<span>${esc(s.max_zone)}</span>` : ''].join('');
+  // Hero metrics (Oura style): two big numbers with small caps labels, then the targets row.
+  const metric = (lab, v, unit) => `<div class="m"><div class="m-l">${lab}</div><div class="m-v">${v}${unit ? `<small>${unit}</small>` : ''}</div></div>`;
+  const big = [s.distance_mi != null ? metric('Distance', esc(s.distance_mi), 'mi') : '',
+               s.duration_min ? metric('Time', (s.sport === 'run' ? '~' : '') + esc(Math.round(s.duration_min)), 'min') : '',
+               s.max_zone && s.sport !== 'strength' && s.distance_mi == null ? metric('Zone', esc(s.max_zone), '') : ''].filter(Boolean).slice(0, 2).join('');
   let body = '';
-  if (st.pace || st.hr_avg_max) body += `<div class="targets">
-      ${st.pace ? `<div><b>${esc(st.pace)}</b><span>pace /mi</span></div>` : ''}
-      ${st.hr_avg_max ? `<div><b>≤ ${esc(st.hr_avg_max)}</b><span>avg HR</span></div>` : ''}
-      ${st.walk_if_hr_over ? `<div><b>${esc(st.walk_if_hr_over)}</b><span>walk if HR over</span></div>` : ''}</div>`;
+  const tgt = [st.pace ? `<div><span>Pace /mi</span><b>${esc(st.pace)}</b></div>` : '',
+               st.hr_avg_max ? `<div><span>Avg HR</span><b>≤ ${esc(st.hr_avg_max)}</b></div>` : '',
+               st.walk_if_hr_over ? `<div><span>Walk if HR over</span><b>${esc(st.walk_if_hr_over)}</b></div>` : '',
+               s.max_zone && s.sport !== 'strength' && s.distance_mi != null ? `<div><span>Zone</span><b>${esc(s.max_zone)}</b></div>` : ''].filter(Boolean).join('');
+  const swap = s.status === 'planned' && s.id ? `<div class="swap" data-swap="${s.id}"><button class="pill-btn swap-btn">Swap workout</button><div class="swap-opts"></div></div>` : '';
+  if (tgt || swap) body += `<div class="hero-foot"><div class="targets">${tgt}</div>${swap}</div>`;
   const lines = [];
   if (st.run_walk) lines.push(`<b>${esc(st.run_walk)}</b> the whole way`);
   (st.steps || []).forEach(x => lines.push(esc(x)));
@@ -152,10 +158,9 @@ function sessionCard(s) {
   if (s.notes) body += `<div class="note">${esc(s.notes)}</div>`;
   if (s.flags?.length) body += s.flags.map(f => `<div class="flagline"><span class="pill ${f.severity === 'stop' ? 'stop' : 'warn'}">${f.severity === 'stop' ? '✕' : '▲'} ${esc(f.kind.replace(/_/g, ' '))}</span><span>${esc(f.message)}</span></div>`).join('');
   if (s.status !== 'done') body += whenLine(s);
-  if (s.status === 'planned' && s.id) body += `<div class="swap" data-swap="${s.id}"><button class="ghost-btn swap-btn">⇄ Swap</button><div class="swap-opts"></div></div>`;
   const done = s.status === 'done' ? ' <span class="done-chip">✓ done</span>' : '';
-  return `<section class="card workout" style="--accent:${color}">
-    <div class="label"><span class="kdot" style="background:${color}"></span>Today · ${kname}${done}</div>
+  return `<section class="card workout hero" style="--accent:${color}">
+    <div class="hero-top"><div class="label"><span class="kdot" style="background:${color}"></span>Today · ${kname}${done}</div></div>
     <div class="wk-title">${esc(s.title)}</div>${big ? `<div class="wk-big">${big}</div>` : ''}${body}</section>`;
 }
 
@@ -231,15 +236,30 @@ function gateCard(g) {
     ${g.conditions.map(c => `<div class="cond"><span class="pill ${icon[c.status][1]}">${icon[c.status][0]}</span><span>${esc(c.label)}</span></div>`).join('')}</section>`;
 }
 
+// Oura-style score rings: readiness, sleep, resting HR. One number each, details behind a tap.
+function ring(value, frac, color) {
+  const C = 2 * Math.PI * 28, f = Math.max(0, Math.min(1, frac ?? 0));
+  return `<div class="ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" class="ring-bg"/>
+    <circle cx="32" cy="32" r="28" class="ring-fg" style="stroke:${color}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}"/></svg>
+    <span>${value}</span></div>`;
+}
+function scoreWord(v) { return v == null ? 'Not yet' : v >= 85 ? 'Optimal' : v >= 70 ? 'Good' : 'Pay attention'; }
 function readinessCard(r) {
   if (!r) return '';
-  const rhr = r.resting_hr != null && r.resting_hr_baseline != null ? ` <span class="muted">(base ${r.resting_hr_baseline})</span>` : '';
-  const t = r.temp_deviation_c != null ? `${r.temp_deviation_c > 0 ? '+' : ''}${r.temp_deviation_c.toFixed(1)}°` : '—';
-  return `<section class="card"><div class="label">This morning · Oura ${fmt(r.day, {month: 'short', day: 'numeric'})}</div>
-    <div class="readiness"><div><b>${esc(r.readiness ?? '—')}</b><span>readiness</span></div>
-    <div><b>${esc(r.resting_hr ?? '—')}</b><span>resting HR${rhr}</span></div>
-    <div><b>${t}</b><span>temperature</span></div></div>
-    ${r.readiness == null ? '<div class="n4m" style="margin-top:8px">Oura hasn\'t scored readiness yet. Open the Oura app to sync your ring; this fills in within 30 minutes.</div>' : ''}</section>`;
+  const base = r.resting_hr_baseline, rhr = r.resting_hr;
+  const diff = rhr != null && base != null ? rhr - base : null;
+  const rhrWord = diff == null ? (rhr != null ? 'Resting' : 'Not yet') : diff <= 1 ? 'At baseline' : `+${diff} vs base`;
+  const rhrFrac = diff == null ? (rhr != null ? 1 : 0) : 1 - Math.min(1, Math.max(0, diff) / 10);
+  const t = r.temp_deviation_c != null ? `${r.temp_deviation_c > 0 ? '+' : ''}${r.temp_deviation_c.toFixed(1)}°C` : '—';
+  const tile = (ringHtml, name, word, color) => `<div class="score"><div>${ringHtml}</div><div class="score-n">${name}</div><div class="score-w" style="color:${color}">${word}</div></div>`;
+  return `<section class="scores-sec"><div class="sec-label">Readiness &amp; scores · Oura ${fmt(r.day, {month: 'short', day: 'numeric'})}</div>
+    <details class="scores"><summary class="score-grid">
+      ${tile(ring(esc(r.readiness ?? '—'), (r.readiness ?? 0) / 100, 'var(--sky)'), 'Readiness', scoreWord(r.readiness), 'var(--sky)')}
+      ${tile(ring(esc(r.sleep_score ?? '—'), (r.sleep_score ?? 0) / 100, 'var(--ice)'), 'Sleep', scoreWord(r.sleep_score), 'var(--ice)')}
+      ${tile(ring(esc(rhr ?? '—'), rhrFrac, 'var(--azure)'), 'Resting HR', rhrWord, 'var(--azure)')}
+    </summary>
+    <div class="score-more">Resting HR ${esc(rhr ?? '—')} bpm${base != null ? ` (baseline ${esc(base)})` : ''} · temperature ${esc(t)}${r.hrv_ms != null ? ` · HRV ${Math.round(r.hrv_ms)} ms` : ''}.
+      ${r.readiness == null ? "Oura hasn't scored readiness yet: open the Oura app to sync your ring. The app reads it after 9:30 AM." : 'Scores are read after 9:30 AM so they cover the whole night.'}</div></details></section>`;
 }
 
 function recentCard(acts) {
@@ -415,13 +435,13 @@ function statusLine(h, phase) {
     why = h.status === 'clear' ? (phase.name ? `${phase.name}: train as planned` : 'Train as planned') : (extra[0] || h.reasons[0] || '');
   }
   const watch = h.reasons.some(r => r.startsWith('Easing off')) ? [] : (h.watch || []);
-  return `<section class="card light" id="statuslight"><span class="lamp" style="background:${color}" aria-hidden="true"></span>
+  return `<section class="light" id="statuslight"><span class="lamp" style="background:${color};color:${color}" aria-hidden="true"></span>
     <div><div class="light-label">${esc(label)}</div><div class="light-why">${esc(why[0] ? why[0].toUpperCase() + why.slice(1) : '')}</div>
     ${watch.length ? `<div class="light-watch">${esc(watch[0])}</div>` : ''}</div></section>`;
 }
 
 function renderToday(t, cached) {
-  if (t.athlete?.assistant) { document.querySelector('[data-tab=ask]').textContent = t.athlete.assistant; store('training.assistant', t.athlete.assistant); }
+  if (t.athlete?.assistant) { document.querySelector('[data-tab=ask] span').textContent = t.athlete.assistant; store('training.assistant', t.athlete.assistant); }
   $('hdrdate').textContent = fmt(t.today, {weekday: 'short', month: 'short', day: 'numeric'}).toUpperCase();
   $('hdrplace').textContent = t.where && t.where.away ? `${t.where.place} time` : 'server clock';
   $('phase').textContent = (t.phase.name ? `${t.phase.name} · ends ${fmt(t.phase.end, {month: 'short', day: 'numeric'})}` : '')
@@ -451,12 +471,11 @@ function renderToday(t, cached) {
   }
   const n4 = t.next_days.length ? next4(t.next_days)
     : `<div class="n4m">${t.health.prescriptions_allowed ? 'Nothing planned yet.' : 'Nothing during the hold. The Plan tab shows what follows once you\'re cleared.'}</div>`;
-  todayHtml += `<section class="card"><div class="label">Next 4 days</div>${n4}${t.timing_note ? `<div class="n4m" style="margin-top:8px">Best times without: ${esc(t.timing_note)}</div>` : ''}</section>`;
-  todayHtml += fuelCard(t.fuel, t.body);
+  todayHtml += readinessCard(t.readiness) + fuelCard(t.fuel, t.body);
+  todayHtml += `<section class="coming"><div class="sec-label">Coming up</div>${n4}${t.timing_note ? `<div class="n4m" style="margin-top:8px">Best times without: ${esc(t.timing_note)}</div>` : ''}</section>`;
   todayHtml += zonesCard(t.zones);
   todayHtml += liftAdjustCard(t.lift_adjustments);
   todayHtml += gateCard(t.long_run_gate) + recentCard(t.recent_activities);
-  if (t.readiness) todayHtml += `<details class="details-card"><summary>Recovery numbers</summary>${readinessCard(t.readiness)}</details>`;
   $('today').innerHTML = todayHtml;
   wireCheckin(); wireProposals($('today')); wireClearance(); wireReminders(); wireDebrief();
   if ($('clearopen')) $('clearopen').onclick = () => { $('clearopen').outerHTML = clearanceForm(); wireClearance(); };
@@ -681,14 +700,14 @@ function loadCard(ld) {
   if (!d.length || !d.some(x => x.fitness > 0)) return '<section class="card"><div class="label">Fitness and fatigue</div><p class="muted">Not enough workouts with heart rate yet.</p></section>';
   const xs = d.map(x => x.day), now = d.at(-1), then = d[Math.max(0, d.length - 29)];
   const chart = lineChart({xs, series: [
-    {name: 'Fitness', color: '#2fd3b0', line: true, pts: d.map(x => ({x: x.day, y: x.fitness, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fitness ${x.fitness}`}))},
+    {name: 'Fitness', color: '#4fb2e7', line: true, pts: d.map(x => ({x: x.day, y: x.fitness, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fitness ${x.fitness}`}))},
     {name: 'Fatigue', color: '#fd9690', line: true, pts: d.map(x => ({x: x.day, y: x.fatigue, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: fatigue ${x.fatigue}`}))}],
     yfmt: v => Math.round(v)});
   const df = now.fitness - then.fitness;
   const form = now.form > 5 ? 'fresh' : now.form < -10 ? 'carrying fatigue' : 'normal training load';
   return `<section class="card"><div class="label">Fitness and fatigue</div>
     <div class="row"><div class="stat"><div class="v">${now.form > 0 ? '+' : ''}${Math.round(now.form)}</div><div class="n">form today (fitness − fatigue): ${form}</div></div></div>
-    ${chart}<div class="legend" style="margin-top:6px"><span><i style="background:#2fd3b0"></i>Fitness (6-week average)</span><span><i style="background:#fd9690"></i>Fatigue (1-week average)</span></div>
+    ${chart}<div class="legend" style="margin-top:6px"><span><i style="background:#4fb2e7"></i>Fitness (6-week average)</span><span><i style="background:#fd9690"></i>Fatigue (1-week average)</span></div>
     <div class="n4m">Fitness is ${df >= 0 ? 'up' : 'down'} ${Math.abs(df).toFixed(1)} over 4 weeks. Interpret with caution: built from heart-rate load (swims without HR count as zero) until per-sport scores are added.</div></section>`;
 }
 
@@ -698,8 +717,8 @@ function weightCard(w) {
   const xs = d.map(x => x.day), now = d.at(-1), then = d[Math.max(0, d.length - 15)];
   const perWk = (now.avg7 - then.avg7) / Math.max(1, (Date.parse(now.day) - Date.parse(then.day)) / 6048e5);
   const chart = lineChart({xs, series: [
-    {color: '#2fd3b0', dots: true, pts: d.filter(x => x.weighed != null).map(x => ({x: x.day, y: x.weighed, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${x.weighed} lb`}))},
-    {color: '#2fd3b0', line: true, pts: d.map(x => ({x: x.day, y: x.avg7, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 7-day average ${x.avg7} lb`}))}],
+    {color: '#4fb2e7', dots: true, pts: d.filter(x => x.weighed != null).map(x => ({x: x.day, y: x.weighed, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${x.weighed} lb`}))},
+    {color: '#4fb2e7', line: true, pts: d.map(x => ({x: x.day, y: x.avg7, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 7-day average ${x.avg7} lb`}))}],
     yfmt: v => v.toFixed(1)});
   return `<section class="card"><div class="label">Body weight · 7-day average</div>
     <div class="row"><div class="stat"><div class="v">${now.avg7}<small> lb</small></div><div class="n">${perWk <= 0 ? 'down' : 'up'} ${Math.abs(perWk).toFixed(1)} lb a week over 2 weeks</div></div></div>
@@ -711,8 +730,8 @@ function efficiencyCard(e) {
   if (r.length < 2) return `<section class="card"><div class="label">Running pace at ${e.hr} bpm</div><p class="muted">Needs a few flat, easy runs of 20+ minutes with heart rate.</p></section>`;
   const xs = r.map(x => x.day), now = r.at(-1), then = r.find(x => Date.parse(x.day) >= Date.parse(now.day) - 28 * 864e5) || r[0];
   const chart = lineChart({xs, invert: true, series: [
-    {color: '#2fd3b0', dots: true, pts: r.map(x => ({x: x.day, y: x.pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${pace(x.pace_s)}/mi at ${e.hr} bpm`}))},
-    {color: '#2fd3b0', line: true, pts: r.map(x => ({x: x.day, y: x.rolling_pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 4-week average ${pace(x.rolling_pace_s)}/mi`}))}],
+    {color: '#4fb2e7', dots: true, pts: r.map(x => ({x: x.day, y: x.pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: ${pace(x.pace_s)}/mi at ${e.hr} bpm`}))},
+    {color: '#4fb2e7', line: true, pts: r.map(x => ({x: x.day, y: x.rolling_pace_s, label: `${fmt(x.day, {month: 'short', day: 'numeric'})}: 4-week average ${pace(x.rolling_pace_s)}/mi`}))}],
     yfmt: v => pace(v)});
   const diff = then.rolling_pace_s - now.rolling_pace_s;
   const verdict = Math.abs(diff) < 5 ? 'holding steady' : diff > 0 ? `${diff} s/mi faster than 4 weeks ago: aerobic fitness improving` : `${-diff} s/mi slower than 4 weeks ago: fatigue, heat or lost fitness`;
@@ -830,7 +849,7 @@ async function renderTrends() {
     [0, 10, 20, 30, 40].filter(v => v <= max).forEach(v => g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(239,248,245,.08)"/><text x="${L - 6}" y="${y(v) + 4}" fill="#7f9a92" font-size="11" text-anchor="end">${v}</text>`);
     wk.forEach((w, i) => {
       const cx = L + bw * i + bw / 2, width = bw * .56, x = cx - width / 2;
-      if (w.actual > 0) g += `<rect x="${x}" y="${y(w.actual)}" width="${width}" height="${y(0) - y(w.actual)}" rx="3" fill="#2fd3b0"><title>${w.week}: ${w.actual} mi</title></rect>`;
+      if (w.actual > 0) g += `<rect x="${x}" y="${y(w.actual)}" width="${width}" height="${y(0) - y(w.actual)}" rx="3" fill="#4fb2e7"><title>${w.week}: ${w.actual} mi</title></rect>`;
       if (w.planned != null) g += `<line x1="${x - 3}" x2="${x + width + 3}" y1="${y(w.planned)}" y2="${y(w.planned)}" stroke="var(--paper)" stroke-opacity=".7" stroke-width="2"><title>planned ${w.planned} mi</title></line>`;
       if (i % 2 === 0) g += `<text x="${cx}" y="${H - 6}" fill="#7f9a92" font-size="10" text-anchor="middle">${fmt(w.week, {month: 'short', day: 'numeric'})}</text>`;
     });
@@ -1164,7 +1183,7 @@ async function start() {
   }
 }
 
-try { const a = localStorage.getItem('training.assistant'); if (a) document.querySelector('[data-tab=ask]').textContent = a; } catch {}
+try { const a = localStorage.getItem('training.assistant'); if (a) document.querySelector('[data-tab=ask] span').textContent = a; } catch {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
 start();
