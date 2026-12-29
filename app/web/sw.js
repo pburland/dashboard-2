@@ -1,7 +1,7 @@
 // App shell cache. API data is cached by app.js (localStorage), so the
 // service worker never caches /api/* or /admin/*.
-const VERSION = 'training-v32';
-const SHELL = ['/', '/static/app.css', '/static/app.js', '/static/icon-192.png', '/static/logo.svg',
+const VERSION = 'training-v33';
+const SHELL = ['/', '/static/app.css?v=32', '/static/app.js?v=32', '/static/icon-192.png', '/static/logo.svg',
                '/static/fonts/saira-extra-condensed-800.woff2', '/static/fonts/saira-400.woff2', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin/') || url.pathname.startsWith('/oauth/')) return;
   // Network first so updates arrive; fall back to the cached shell offline.
-  e.respondWith(fetch(e.request).then(r => {
+  e.respondWith(fetch(e.request, {cache: 'no-cache'}).then(r => {
     const copy = r.clone();
     caches.open(VERSION).then(c => c.put(e.request, copy));
     return r;
