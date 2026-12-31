@@ -19,8 +19,14 @@ function load(k) { try { return localStorage.getItem(k); } catch { return null; 
 
 const TIMEOUT_MS = 15000;
 let lastLoadMs = null;
+// Answers fetched in the last minute (often prefetched in the background) are reused,
+// so switching tabs is instant. Any change (a POST) or a refresh forgets them.
+const MEM = new Map(), MEM_MS = 60000;
+const forget = () => MEM.clear();
 
 async function api(path) {
+  const m = MEM.get(path);
+  if (m && Date.now() - m.at < MEM_MS) return {data: m.data, cached: false};
   // Auth rides on an HttpOnly session cookie set by /api/session. A token
   // saved by an older version of the app is still sent as a header.
   const legacy = load(TOKEN_KEY);
@@ -34,6 +40,7 @@ async function api(path) {
     const data = await r.json();
     lastLoadMs = Math.round(performance.now() - t0);
     store(CACHE_KEY + path, JSON.stringify({at: Date.now(), data}));
+    MEM.set(path, {at: Date.now(), data});
     return {data, cached: false};
   } catch (e) {
     if (e.auth) throw e;
@@ -47,6 +54,7 @@ async function api(path) {
 }
 
 async function post(path, body, timeoutMs = 90000) {
+  forget();
   const legacy = load(TOKEN_KEY);
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -1127,6 +1135,7 @@ async function refreshAll() {
   const btn = $('refresh');
   if (btn.classList.contains('spin')) return;
   btn.classList.add('spin');
+  forget();
   const note = t => { $('sync').textContent = t; };
   try {
     const r = await post('/api/refresh', {}, 15000);
@@ -1148,6 +1157,11 @@ async function refreshAll() {
 }
 $('refresh').onclick = refreshAll;
 
+// Fetch the other tabs quietly after Today, so opening them doesn't wait on the server.
+function prefetch() {
+  ['/api/plan?days=28', '/api/trends', '/api/reports'].forEach(p => { if (!MEM.has(p)) api(p).catch(() => {}); });
+}
+
 // ── start ───────────────────────────────────────────────────────────────
 let starting = false, justSignedIn = false;
 async function start() {
@@ -1155,6 +1169,18 @@ async function start() {
   starting = true;
   try {
     const qs = new URLSearchParams(location.search);
+    // Draw today's saved copy at once (same day only), then swap in the fresh one.
+    if (!qs.get('checkin') && $('today').querySelector('.loading')) {
+      try {
+        const c = JSON.parse(load(CACHE_KEY + '/api/today') || 'null');
+        if (c && String(c.data.today) === new Date().toLocaleDateString('en-CA')) {
+          $('signin').hidden = true; $('app').hidden = false;
+          $('hdrdate').dataset.iso = String(c.data.today);
+          renderToday(c.data, false);
+          $('sync').textContent = 'Updating…';
+        }
+      } catch {}
+    }
     const {data, cached, why} = await api('/api/today' + (qs.get('checkin') ? `?checkin=${encodeURIComponent(qs.get('checkin'))}` : ''));
     $('signin').hidden = true; $('app').hidden = false; justSignedIn = false;
     $('hdrdate').dataset.iso = String(data.today);
@@ -1169,6 +1195,7 @@ async function start() {
         + `couldn't reach the server (${esc(why || 'no connection')}). Tap ↻ at the top to try again.</div>`);
     }
     else if (lastLoadMs != null) $('sync').textContent += ` · loaded in ${(lastLoadMs / 1000).toFixed(1)}s`;
+    if (!cached) setTimeout(prefetch, 300);
   } catch (e) {
     if (e.auth) {
       const msg = justSignedIn ? "Your password was accepted, but this browser didn't keep the sign-in. Allow cookies for this site (or turn off strict tracking protection) and try again." : '';

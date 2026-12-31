@@ -69,6 +69,9 @@ def _replan_in_background(trigger: str = "manual") -> None:
             log.warning("re-planned after seed change")
         except Exception:
             log.exception("re-plan after seed change failed")
+        from app import screen_cache
+        screen_cache.bump()
+        screen_cache.warm_later()
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -120,6 +123,9 @@ def require_admin(x_admin_token: str | None = Header(default=None),
 async def timing(request: Request, call_next):
     t0 = time.perf_counter()
     response = await call_next(request)
+    if request.method != "GET" or request.url.path.startswith("/oauth/"):
+        from app import screen_cache
+        screen_cache.bump()                 # a write: saved screens are out of date
     ms = (time.perf_counter() - t0) * 1000
     response.headers["Server-Timing"] = f"app;dur={ms:.0f}"
     if request.url.path.startswith("/api/") and ms > 1500:
@@ -201,10 +207,13 @@ def state() -> dict:
 def api_today(checkin: int | None = Query(default=None)) -> dict:
     """Today's sessions, the next 4 days, health gate, go/no-go, recent activity.
     ``checkin``: a session id from a "How was it?" notification."""
-    from app import db, today as today_view
+    from app import db, screen_cache, strength, today as today_view
     try:
-        with db.connect() as conn:
-            return today_view.build(conn, clock.today(), checkin_id=checkin)
+        with db.connect() as conn, strength.reading_sets():
+            t = clock.today()
+            if checkin is not None:
+                return today_view.build(conn, t, checkin_id=checkin)
+            return screen_cache.get_or_build(conn, ("today",), t, lambda: today_view.build(conn, t))
     except MissingConfig as e:
         raise HTTPException(503, str(e))
 
@@ -374,32 +383,35 @@ def api_undo(batch_id: str) -> dict:
 
 @app.get("/api/plan", dependencies=[Depends(require_admin)])
 def api_plan(days: int = Query(default=28, ge=1, le=60)) -> dict:
-    from app import db, today as view
-    with db.connect() as conn:
+    from app import db, screen_cache, strength, today as view
+    with db.connect() as conn, strength.reading_sets():
         t = clock.today()
-        return view.plan(conn, t - timedelta(days=t.weekday()), days, today=t)
+        return screen_cache.get_or_build(conn, ("plan", days), t,
+                                         lambda: view.plan(conn, t - timedelta(days=t.weekday()), days, today=t))
 
 
 @app.get("/api/trends", dependencies=[Depends(require_admin)])
 def api_trends() -> dict:
-    from app import db, today as view
+    from app import db, screen_cache, today as view
     with db.connect() as conn:
-        return view.trends(conn, clock.today())
+        t = clock.today()
+        return screen_cache.get_or_build(conn, ("trends",), t, lambda: view.trends(conn, t))
 
 
 @app.get("/api/season", dependencies=[Depends(require_admin)])
 def api_season() -> dict:
     """The season on one page: phases, races, tests, return, checkpoints."""
-    from app import db, today as view
+    from app import db, screen_cache, today as view
     with db.connect() as conn:
-        return view.season(conn, clock.today())
+        t = clock.today()
+        return screen_cache.get_or_build(conn, ("season",), t, lambda: view.season(conn, t))
 
 
 @app.get("/api/reports", dependencies=[Depends(require_admin)])
 def api_reports() -> list:
-    from app import db, reports
+    from app import db, reports, screen_cache
     with db.connect() as conn:
-        return reports.list_reports(conn)
+        return screen_cache.get_or_build(conn, ("reports",), clock.today(), lambda: reports.list_reports(conn))
 
 
 @app.get("/api/strength/next", dependencies=[Depends(require_admin)])
@@ -473,10 +485,11 @@ def api_swap_apply(workout_id: int, key: str = Body(..., embed=True)) -> dict:
 @app.get("/api/approval", dependencies=[Depends(require_admin)])
 def api_approval() -> dict:
     """The week waiting for approval (next week from Sunday on), with suggested times."""
-    from app import approval, db
+    from app import approval, db, screen_cache, strength
     today = clock.today()
-    with db.connect() as conn:
-        return approval.preview(conn, approval.week_to_approve(today), today)
+    with db.connect() as conn, strength.reading_sets():
+        return screen_cache.get_or_build(conn, ("approval",), today,
+                                         lambda: approval.preview(conn, approval.week_to_approve(today), today))
 
 
 @app.post("/api/approval", dependencies=[Depends(require_admin)])

@@ -139,6 +139,9 @@ def run(kind: str = "manual", days: int = 3, morning: bool = False, only: tuple[
         finally:
             conn.execute("select pg_advisory_unlock(%s)", (SYNC_LOCK,))
             conn.commit()
+    from app import screen_cache
+    screen_cache.bump()
+    screen_cache.warm_later()
     return summary
 
 

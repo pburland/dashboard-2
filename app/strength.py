@@ -29,6 +29,9 @@ Weights are pounds; dumbbells are per dumbbell (as logged in Hevy).
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
+
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from app import rules
@@ -223,12 +226,46 @@ class Plan:
         return "\n".join(out)
 
 
+# Read-only screens (Today, Plan, approval) ask for the same exercise history dozens of
+# times per request. Inside ``reading_sets()`` the whole log is read once and reused;
+# everywhere else (syncs, writes) each call still reads the table fresh.
+_SETS_CACHE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("strength_sets_cache", default=None)
+
+
+@contextlib.contextmanager
+def reading_sets():
+    token = _SETS_CACHE.set({})
+    try:
+        yield
+    finally:
+        _SETS_CACHE.reset(token)
+
+
+def _all_sets(conn) -> dict[str, list[dict]]:
+    cache = _SETS_CACHE.get()
+    if cache is None:
+        return None
+    if "all" not in cache:
+        by: dict[str, list[dict]] = {}
+        for r in conn.execute(
+                """select exercise, performed_on, weight_lb, reps, rpe from strength_sets
+                   where not excluded and coalesce(set_type, 'normal') not in ('warmup')
+                   order by performed_on, set_index""").fetchall():
+            by.setdefault(r["exercise"], []).append(r)
+        cache["all"] = by
+    return cache["all"]
+
+
 def _sets_by_week(conn, exercise: str, before: date) -> list[tuple[date, list[dict]]]:
-    rows = conn.execute(
-        """select performed_on, weight_lb, reps, rpe from strength_sets
-           where exercise = %s and performed_on < %s and not excluded
-             and coalesce(set_type, 'normal') not in ('warmup')
-           order by performed_on, set_index""", (exercise, before)).fetchall()
+    every = _all_sets(conn)
+    if every is not None:
+        rows = [r for r in every.get(exercise, ()) if r["performed_on"] < before]
+    else:
+        rows = conn.execute(
+            """select performed_on, weight_lb, reps, rpe from strength_sets
+               where exercise = %s and performed_on < %s and not excluded
+                 and coalesce(set_type, 'normal') not in ('warmup')
+               order by performed_on, set_index""", (exercise, before)).fetchall()
     weeks: dict[date, list[dict]] = {}
     for r in rows:
         ws = r["performed_on"] - timedelta(days=r["performed_on"].weekday())
