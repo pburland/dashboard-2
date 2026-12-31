@@ -5,7 +5,7 @@
 
 const TOKEN_KEY = 'training.token';
 const CACHE_KEY = 'training.cache.';
-// Sport colours from the Taper palette: run Paper, bike Teal, swim Pool, lifting Iron.
+// Sport colours from the IronRick palette: run Paper, bike Teal, swim Pool, lifting Iron.
 const KIND = {run: ['Run', 'var(--paper)'], long: ['Long run', 'var(--paper)'], strength: ['Strength', 'var(--iron)'],
               swim: ['Swim', 'var(--pool)'], bike: ['Bike', 'var(--teal)'], rest: ['Rest', 'var(--muted)']};
 const $ = id => document.getElementById(id);
@@ -1076,7 +1076,7 @@ async function turnOnNotifications() {
 async function renderNotifPanel() {
   const el = $('notifpanel');
   if (isIOS && !isStandalone()) {
-    el.innerHTML = `<section class="card"><div class="label">Notifications</div><p style="margin:0">On iPhone, notifications only work from the Home Screen app: tap Share, then <b>Add to Home Screen</b>, then open Taper from your Home Screen and come back here.</p></section>`;
+    el.innerHTML = `<section class="card"><div class="label">Notifications</div><p style="margin:0">On iPhone, notifications only work from the Home Screen app: tap Share, then <b>Add to Home Screen</b>, then open IronRick from your Home Screen and come back here.</p></section>`;
     return;
   }
   if (!('Notification' in window) || !('PushManager' in window)) {

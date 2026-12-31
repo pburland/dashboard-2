@@ -17,7 +17,7 @@ import hmac
 from datetime import date, timedelta
 
 MIN_LB, MAX_LB = 80.0, 400.0
-# Taper palette: Teal clear, Paper comeback, Hold coral for caution and holds.
+# IronRick palette: Teal clear, Paper comeback, Hold coral for caution and holds.
 STATUS = {"clear": ("Clear to train", "#2fd3b0"), "caution": ("Take it easy", "#fd9690"),
           "return": ("Comeback", "#eff8f5"), "hold": ("Health hold", "#fd9690")}
 
