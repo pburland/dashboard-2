@@ -1,7 +1,7 @@
 // App shell cache. API data is cached by app.js (localStorage), so the
 // service worker never caches /api/* or /admin/*.
-const VERSION = 'training-v37';
-const SHELL = ['/', '/static/app.css?v=37', '/static/app.js?v=37', '/static/icon-192.png',
+const VERSION = 'training-v38';
+const SHELL = ['/', '/static/app.css?v=38', '/static/app.js?v=38', '/static/icon-192.png',
                '/static/fonts/saira-extra-condensed-800.woff2', '/static/fonts/saira-400.woff2', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {

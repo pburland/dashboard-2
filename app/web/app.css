@@ -524,3 +524,9 @@ th{color:var(--muted);font-weight:500;letter-spacing:.06em}
 .goal .name{font-size:13px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .goal .when{font-size:11px;margin:0}
 .goal .meta{font-size:10px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Coach tab: model picker */
+.chat-tools{display:inline-flex;align-items:center;gap:10px;flex:none}
+#chatmodel{background:rgba(255,255,255,.05);color:var(--ink);border:1px solid rgba(255,255,255,.1);border-radius:999px;
+  padding:5px 10px;font:500 12px var(--mono);letter-spacing:0;text-transform:none;max-width:170px}
+.chat-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.chat-head>span:first-child{flex:1 1 100%}

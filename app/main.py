@@ -789,7 +789,8 @@ CHAT_JOB_KEEP_S = 3600
 
 @app.post("/api/chat/start", dependencies=[Depends(require_admin)])
 def api_chat_start(message: str = Body(..., embed=True, max_length=4000),
-                   conversation_id: int | None = Body(default=None, embed=True)) -> dict:
+                   conversation_id: int | None = Body(default=None, embed=True),
+                   model: str | None = Body(default=None, embed=True)) -> dict:
     import threading
     import uuid
     from app import chat, db
@@ -812,7 +813,7 @@ def api_chat_start(message: str = Body(..., embed=True, max_length=4000),
             job["progress"] = text
         try:
             with db.connect() as conn:
-                r = chat.ask(conn, message.strip(), conversation_id, progress=progress)
+                r = chat.ask(conn, message.strip(), conversation_id, progress=progress, model=model)
             job.update(status="done", reply=r["reply"], actions=json.loads(json.dumps(r["actions"], default=str)))
         except MissingConfig as e:
             job.update(status="error", error=str(e))
@@ -824,6 +825,12 @@ def api_chat_start(message: str = Body(..., embed=True, max_length=4000),
             screen_cache.bump()            # the chat may have changed the plan
     threading.Thread(target=run, name="chat-job", daemon=True).start()
     return {"job_id": job_id, "conversation_id": conversation_id}
+
+
+@app.get("/api/chat/models", dependencies=[Depends(require_admin)])
+def api_chat_models() -> dict:
+    from app import llm
+    return {"models": [{"id": k, "label": v} for k, v in llm.CHAT_MODELS.items()], "default": llm.chat_model()}
 
 
 @app.get("/api/chat/job/{job_id}", dependencies=[Depends(require_admin)])

@@ -707,7 +707,7 @@ TOOL_WORDS = {"get_plan_window": "Reading your plan", "find_free_slots": "Lookin
               "push_to_devices": "Sending to your watch and Hevy"}
 
 
-def ask(conn, message: str, conversation_id: int | None = None, progress=None) -> dict:
+def ask(conn, message: str, conversation_id: int | None = None, progress=None, model: str | None = None) -> dict:
     from app import llm, strength
     say = progress or (lambda text: None)
     today = clock.today()
@@ -740,7 +740,7 @@ def ask(conn, message: str, conversation_id: int | None = None, progress=None) -
             msgs.append({"role": r["role"], "content": r["content"]})
     if msgs and msgs[0]["role"] == "assistant":
         msgs.pop(0)
-    model = llm.chat_model()
+    model = llm.chat_model(model)
     client = llm.client()
     actions = []
     say("Thinking")

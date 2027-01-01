@@ -814,7 +814,20 @@ function actsLine(acts) {
     : a.tool === 'save_preference' && a.result.saved ? 'Preference saved' : '').filter(Boolean);
   return words.length ? `<div class="acts">✓ ${esc(words.join(' · '))}</div>` : '';
 }
+// Model picker: remembered on this device.
+const MODEL_KEY = 'training.chatModel';
+async function loadModels() {
+  const sel = $('chatmodel');
+  if (sel.options.length) return;
+  try {
+    const m = await getFresh('/api/chat/models');
+    const pick = load(MODEL_KEY) || m.default;
+    sel.innerHTML = m.models.map(x => `<option value="${esc(x.id)}"${x.id === pick ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
+  } catch {}
+  sel.onchange = () => store(MODEL_KEY, sel.value);
+}
 async function openChat() {
+  loadModels();
   $('chips').innerHTML = CHIPS.map(c => `<button type="button">${esc(c)}</button>`).join('');
   $('chips').querySelectorAll('button').forEach(b => b.onclick = () => { $('chatin').value = b.textContent; $('compose').requestSubmit(); });
   if (chatLoaded) return;
@@ -841,7 +854,7 @@ $('compose').onsubmit = async e => {
   const thinking = chatMsg('ai', 'Thinking…', 'thinking');
   try {
     const id = load(CONV_KEY);
-    const job = await post('/api/chat/start', {message: text, conversation_id: id ? Number(id) : null}, 20000);
+    const job = await post('/api/chat/start', {message: text, conversation_id: id ? Number(id) : null, model: $('chatmodel').value || null}, 20000);
     store(CONV_KEY, String(job.conversation_id));
     // The reply is written in the background; check on it until it's done (up to 10 minutes).
     let r = null;

@@ -26,9 +26,17 @@ CHAT_MODEL = "claude-opus-5-6"       # the chat: Anthropic's current Opus (smart
 CHAT_EFFORT = "medium"               # thinking depth for the chat; "high" is slower and deeper
 
 
-def chat_model() -> str:
-    """PatGPT's model: ANTHROPIC_CHAT_MODEL if set, else CHAT_MODEL."""
+# The models the Coach tab's picker offers (id -> label).
+CHAT_MODELS = {"claude-opus-5-6": "Opus 5.6 · smartest",
+               "claude-sonnet-5-6": "Sonnet 5.6 · faster",
+               "claude-haiku-5-5": "Haiku 5.5 · fastest"}
+
+
+def chat_model(choice: str | None = None) -> str:
+    """PatGPT's model: the picker's choice if it's one we offer, else ANTHROPIC_CHAT_MODEL, else CHAT_MODEL."""
     import os
+    if choice in CHAT_MODELS:
+        return choice
     return (os.environ.get("ANTHROPIC_CHAT_MODEL") or "").strip() or CHAT_MODEL
 
 
