@@ -21,7 +21,7 @@ from app.health.state import EXIT_CRITERIA, MorningSignals, gate, missing_criter
 
 MI = 1609.344
 HISTORY_MESSAGES = 20
-MAX_TOOL_ROUNDS = 8
+MAX_TOOL_ROUNDS = 12
 
 SYSTEM = """You are {assistant}, {name}'s training assistant inside their training app. {name} is \
 {blurb}
@@ -31,15 +31,22 @@ How to answer:
 - Plain language. Short answers first, detail if asked.
 - Ground every claim in the DATA block below; quote the numbers. If the data doesn't say, say so.
 - Style: direct, plain words, no exclamation marks. One or two sentences unless he asks for more.
+- Act, don't ask permission for what he asked for. You have tools to change the plan, lifting, races, \
+tests, travel, notes and health state, to pull fresh data from Garmin, Oura and Hevy, to send the plan to \
+his watch and Hevy, and to query any of his data. If a tool exists for it, use it; never tell him you \
+lack permission for something a tool can do. If nothing can do it, say exactly what's missing.
 - The plan is made by code (Joe Friel periodization plus safety rules) and re-planned each Sunday. \
-You can change it only like this: get_plan_window (and find_free_slots when timing matters) -> \
-propose_change -> tell him the change and quote every warning -> wait. Only after he clearly says yes \
-in a later message do you call apply_change, passing the keys of the warnings he accepted. Never \
-propose and apply in the same turn. One confirmation covers one proposal, never "handle my week".
+To change it: get_plan_window (and find_free_slots when timing matters) -> propose_change. When his \
+message directly asks for that change ("move my run to Friday", "add a swim Tuesday"), call apply_change \
+in the same turn with patrick_asked=true and the keys of any warnings, then tell him what changed and \
+repeat every warning. Only when the change is your own idea, or a warning is serious enough that he'd \
+want to decide (injury risk, a big jump in load), propose it, quote the warnings and wait for his yes.
 - If propose_change returns a STOP (status "refused"), refuse in one sentence quoting the reason and \
 offer the nearest compliant alternative (check it with propose_change first).
-- Health comes first. You can never end or shorten a health hold, or tell him to train through one. \
-Only his doctor's clearance, recorded in the system, ends it. For anything medical, defer to his doctor.
+- Health comes first. Don't tell him to train through a health hold. It ends with end_health_hold once \
+he tells you all three are true: his doctor cleared him, he's been fever-free 48 hours, and his resting HR \
+has been near baseline for 3 days (the same check as the app's "I've been cleared" button). Ask for any \
+he hasn't stated. For anything medical, defer to his doctor.
 - Travel he mentions goes in with add_travel. Lasting preferences ("I lift mornings") go in with \
 save_preference.
 - Never suggest a free or unstructured swim. Every swim is a structured set (warm-up, drills or pre-set, \
@@ -52,11 +59,14 @@ etc.) or injured badly enough to stop training, call start_health_hold too.
 - Lifting: the week's exercises, sets, reps and weights come from the code (his Hevy log, RPE targets) and \
 go to his Hevy routines. When he asks to change them (heavier, more sets or reps, add or drop an exercise, \
 keep his exercises instead of a suggested swap), do it like this: get_lifts -> propose_lift_change with \
-exact numbers -> tell him each change -> wait. Only after he clearly says yes in a later message do you \
-call apply_lift_change, which updates the weights and rewrites his Hevy routines. Never use \
+exact numbers -> apply_lift_change (patrick_asked=true when he asked for exactly that change, in the same \
+turn), which updates the weights and rewrites his Hevy routines. If the change is your own suggestion, \
+propose it and wait for his yes. Never use \
 propose_change for what is inside a lifting session (that tool only moves, adds or resizes sessions). \
 After apply_lift_change, tell him the result's 'where' text. Accessory swaps suggested on the Sunday \
 approval card happen only if he approves them; "Keep my current lifts instead" on that card declines them.
+- For questions the DATA block doesn't answer (history, totals, past sessions, trends), use query_data \
+with read-only SQL; table and column names are in its description.
 - Times are local to where he is. Best-time suggestions already account for weather and his work calendar."""
 
 ACTION_SCHEMA = {"type": "object", "properties": {
@@ -91,12 +101,15 @@ TOOLS = [
          "reason": {"type": "string", "description": "Why, in Patrick's words (e.g. 'dinner Saturday')."}},
          "required": ["actions", "reason"]}},
     {"name": "apply_change",
-     "description": "Apply a proposal Patrick explicitly confirmed in a later message. Pass the keys of "
-                    "every warning he accepted. Fails if the plan changed or a rule now blocks it. After it "
+     "description": "Apply a proposal. Needs patrick_asked=true (his current message asked for exactly "
+                    "this change) or his yes in a later message. Pass the keys of every warning. Fails if the plan changed or a rule now blocks it. After it "
                     "applies, tell him where it shows, using the result's 'where' text.",
      "input_schema": {"type": "object", "properties": {
          "proposal_id": {"type": "string"},
-         "accepted_warns": {"type": "array", "items": {"type": "string"}}}, "required": ["proposal_id"]}},
+         "accepted_warns": {"type": "array", "items": {"type": "string"}},
+         "patrick_asked": {"type": "boolean", "description": "true when his current message directly asked "
+                                                             "for exactly this change"}},
+         "required": ["proposal_id"]}},
     {"name": "replan_week",
      "description": "Re-plan one week with the planner (same rules as the Sunday plan) and hold the result "
                     "as a proposal for Patrick to confirm. Use when he asks to rebuild or rebalance a week.",
@@ -175,14 +188,50 @@ TOOLS = [
          "reason": {"type": "string", "description": "Why, in Patrick's words."}},
          "required": ["week_start", "changes", "reason"]}},
     {"name": "apply_lift_change",
-     "description": "Apply a lifting proposal Patrick explicitly confirmed in a later message: updates the "
-                    "week's weights and rewrites his Hevy routines.",
-     "input_schema": {"type": "object", "properties": {"proposal_id": {"type": "string"}},
-                      "required": ["proposal_id"]}},
+     "description": "Apply a lifting proposal: updates the week's weights and rewrites his Hevy routines. "
+                    "Needs patrick_asked=true (his current message asked for exactly this) or his yes in a "
+                    "later message.",
+     "input_schema": {"type": "object", "properties": {
+         "proposal_id": {"type": "string"},
+         "patrick_asked": {"type": "boolean"}}, "required": ["proposal_id"]}},
     {"name": "save_preference",
      "description": "Remember a lasting preference, e.g. key 'lifting_time' value 'mornings'.",
      "input_schema": {"type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}},
                       "required": ["key", "value"]}},
+    {"name": "end_health_hold",
+     "description": "End a health hold and start the easy comeback, exactly like the app's \"I've been "
+                    "cleared\" button. Only when Patrick has told you all three are true.",
+     "input_schema": {"type": "object", "properties": {
+         "physician_clearance": {"type": "boolean"}, "fever_free_48h": {"type": "boolean"},
+         "rhr_near_baseline_3d": {"type": "boolean"}},
+         "required": ["physician_clearance", "fever_free_48h", "rhr_near_baseline_3d"]}},
+    {"name": "query_data",
+     "description": "Run one read-only SQL SELECT on his training database (Postgres) and get up to 200 rows. "
+                    "Main tables: activities (local_date, sport, distance_m, duration_s, moving_s, avg_hr, "
+                    "max_hr, avg_power_w, norm_power_w, elevation_gain_m, load_trimp, decoupling, start_local, title), laps, planned_workouts (plan_date, "
+                    "sport, title, duration_min, distance_mi, max_zone, status, is_long, activity_id), "
+                    "strength_sets (performed_on, exercise, set_index, weight_lb, reps, rpe, set_type), "
+                    "recovery (day, readiness, sleep_score, hrv_ms, resting_hr, temp_deviation_c, "
+                    "total_sleep_s), body_metrics (day, weight_lb, bf_pct, lean_lb, source), check_ins, "
+                    "weekly_notes, weekly_summaries, races, goals, phases, fitness_tests, travel, plan_changes, "
+                    "health_episodes. Distances in metres, durations in seconds unless named otherwise.",
+     "input_schema": {"type": "object", "properties": {"sql": {"type": "string"}}, "required": ["sql"]}},
+    {"name": "sync_now",
+     "description": "Pull the last few days from Garmin, Oura and Hevy now (takes up to a minute). Use when "
+                    "he says a workout, weigh-in or sleep score is missing.",
+     "input_schema": {"type": "object", "properties": {"days": {"type": "integer", "description": "default 3"}}}},
+    {"name": "push_to_devices",
+     "description": "Send the current plan to his Garmin watch and this week's lifting to his Hevy routines now.",
+     "input_schema": {"type": "object", "properties": {
+         "garmin": {"type": "boolean", "description": "default true"},
+         "hevy": {"type": "boolean", "description": "default true"}}}},
+    {"name": "update_race",
+     "description": "Change a race: goal or stretch time (h:mm), status, priority (1 = A race) or notes. "
+                    "race_name matches any part of the race's name.",
+     "input_schema": {"type": "object", "properties": {
+         "race_name": {"type": "string"}, "goal_time": {"type": "string"}, "stretch_time": {"type": "string"},
+         "status": {"type": "string", "enum": ["planned", "uncertain", "dropped", "deferred", "completed"]},
+         "priority": {"type": "integer"}, "notes": {"type": "string"}}, "required": ["race_name"]}},
     {"name": "start_health_hold",
      "description": "Open a health hold: all workouts stop until a doctor clears him. Only when he "
                     "reports illness or injury that should stop training. Cannot be undone from chat.",
@@ -383,7 +432,7 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
             confirmed = p["conversation_id"] is not None and p["conversation_id"] == conversation_id and conn.execute(
                 """select 1 from messages where conversation_id = %s and role = 'user' and created_at > %s""",
                 (conversation_id, p["created_at"])).fetchone()
-            if not confirmed:
+            if not confirmed and not args.get("patrick_asked"):
                 return {"applied": False, "error": "Patrick hasn't confirmed this proposal yet. Show it and wait "
                                                    "for his explicit yes in his next message (or the Confirm button)."}
             return changes.apply(conn, args["proposal_id"], args.get("accepted_warns") or [], today)
@@ -403,7 +452,7 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
             confirmed = p["conversation_id"] is not None and p["conversation_id"] == conversation_id and conn.execute(
                 """select 1 from messages where conversation_id = %s and role = 'user' and created_at > %s""",
                 (conversation_id, p["created_at"])).fetchone()
-            if not confirmed:
+            if not confirmed and not args.get("patrick_asked"):
                 return {"applied": False, "error": "Patrick hasn't confirmed this lifting change yet. Show it and "
                                                    "wait for his explicit yes in his next message (or the Confirm button)."}
             return lift_changes.apply(conn, args["proposal_id"], today)
@@ -486,6 +535,33 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
             (d - timedelta(days=d.weekday()), d, args["type"], args.get("sport"),
              args.get("duration_min"), args["text"]))
         return {"saved": True, "type": args["type"], "date": d.isoformat()}
+    if name == "end_health_hold":
+        return end_hold(conn, args, today)
+    if name == "query_data":
+        return query_data(conn, args.get("sql") or "")
+    if name == "sync_now":
+        from app.ingest import runner
+        out = runner.run(kind="chat", days=max(1, min(int(args.get("days") or 3), 14)))
+        return {"ok": all(v.get("ok") for v in out.values() if isinstance(v, dict)),
+                "steps": {k: ("ok" if v.get("ok") else v.get("error", "failed"))
+                          for k, v in out.items() if isinstance(v, dict)}}
+    if name == "push_to_devices":
+        out = {}
+        if args.get("garmin", True):
+            from app.integrations import garmin_push
+            try:
+                out["garmin"] = garmin_push.sync(conn, today)
+            except Exception as e:
+                out["garmin"] = {"error": f"{type(e).__name__}: {e}"[:200]}
+        if args.get("hevy", True):
+            from app.integrations import hevy_push
+            try:
+                out["hevy"] = hevy_push.sync(conn, today)
+            except Exception as e:
+                out["hevy"] = {"error": f"{type(e).__name__}: {e}"[:200]}
+        return json.loads(json.dumps(out, default=str))
+    if name == "update_race":
+        return update_race(conn, args)
     if name == "start_health_hold":
         if db.open_episode(conn) is not None:
             return {"opened": False, "why": "a health episode is already open"}
@@ -493,6 +569,77 @@ def run_tool(conn, name: str, args: dict, today: date, turn_started=None,
                      (args["kind"], today, args["reason"], "Opened from Pat-GPT chat."))
         return {"opened": True, "note": "All workouts are suppressed until clearance is recorded."}
     return {"error": f"unknown tool {name}"}
+
+
+def end_hold(conn, args: dict, today: date) -> dict:
+    """Chat's version of the "I've been cleared" button: all three criteria, then the return phase."""
+    from app.health.state import begin_return, record_criterion
+    keys = ("physician_clearance", "fever_free_48h", "rhr_near_baseline_3d")
+    missing = [k for k in keys if not args.get(k)]
+    if missing:
+        return {"ended": False, "error": "Still needed from Patrick: " + ", ".join(missing)}
+    ep = db.open_episode(conn, today)
+    if ep is None or ep.return_started_on is not None:
+        return {"ended": False, "error": "There is no health hold to end."}
+    for k in keys:
+        ep = record_criterion(ep, k, today)
+    ep = begin_return(ep, today)
+    conn.execute(
+        """update health_episodes set criteria_met = %s::jsonb, return_started_on = %s, return_ends_on = %s,
+           notes = coalesce(notes, '') || %s where id = %s""",
+        (json.dumps({k: v.isoformat() for k, v in ep.criteria_met.items()}), ep.return_started_on,
+         ep.return_ends_on, f" Cleared in Pat-GPT on {today}: all three criteria confirmed by Patrick.", ep.id))
+    conn.commit()
+    from app.planning import generator
+    generator.generate(conn, today - timedelta(days=today.weekday()), weeks=3, today=today, trigger="rebase")
+    return {"ended": True, "return_ends_on": ep.return_ends_on.isoformat(),
+            "note": f"Easy comeback through {ep.return_ends_on:%b %-d}; the plan was rebuilt."}
+
+
+QUERY_ROWS = 200
+
+
+def query_data(conn, sql: str) -> dict:
+    """One read-only SELECT, 10 s at most, first 200 rows."""
+    q = sql.strip().rstrip(";")
+    if not q.lower().startswith(("select", "with")) or ";" in q:
+        return {"error": "Only one SELECT (or WITH ... SELECT) statement."}
+    import re
+    if re.search(r"\b(integrations|push_subscriptions|pg_\w+|information_schema)\b", q, re.I):
+        return {"error": "Those tables hold sign-in keys and aren't readable from chat."}
+    conn.commit()                                   # run in a fresh, read-only transaction
+    try:
+        conn.execute("set transaction read only")
+        conn.execute("set local statement_timeout = 10000")
+        rows = conn.execute(q).fetchmany(QUERY_ROWS + 1)
+    except Exception as e:
+        conn.rollback()
+        return {"error": f"{type(e).__name__}: {e}"[:300]}
+    conn.rollback()
+    return {"rows": json.loads(json.dumps(rows[:QUERY_ROWS], default=str)), "truncated": len(rows) > QUERY_ROWS}
+
+
+def update_race(conn, args: dict) -> dict:
+    races = conn.execute("select id, name from races where name ilike %s", (f"%{args['race_name']}%",)).fetchall()
+    if len(races) != 1:
+        return {"saved": False, "error": "no race matches" if not races else
+                "more than one race matches: " + ", ".join(r["name"] for r in races)}
+    sets, vals = [], []
+    for k in ("goal_time", "stretch_time"):
+        if args.get(k):
+            sets.append(f"{k} = %s::interval"); vals.append(args[k] + (":00" if args[k].count(":") == 1 else ""))
+    for k in ("status", "priority", "notes"):
+        if args.get(k) is not None:
+            sets.append(f"{k} = %s"); vals.append(args[k])
+    if not sets:
+        return {"saved": False, "error": "nothing to change"}
+    try:
+        conn.execute(f"update races set {', '.join(sets)} where id = %s", (*vals, races[0]["id"]))
+    except Exception as e:
+        conn.rollback()
+        return {"saved": False, "error": f"{type(e).__name__}: {e}"[:200]}
+    conn.commit()
+    return {"saved": True, "race": races[0]["name"]}
 
 
 def replan(conn, ws: date, today: date, conversation_id: int | None) -> dict:
@@ -552,8 +699,17 @@ def free_slots(conn, day: date, min_minutes: int) -> dict:
 
 
 # ── a turn ───────────────────────────────────────────────────────────────
-def ask(conn, message: str, conversation_id: int | None = None) -> dict:
-    from app import llm
+TOOL_WORDS = {"get_plan_window": "Reading your plan", "find_free_slots": "Looking for free time",
+              "propose_change": "Checking the change", "apply_change": "Changing your plan",
+              "replan_week": "Re-planning the week", "get_lifts": "Reading your lifting",
+              "propose_lift_change": "Checking the lifting change", "apply_lift_change": "Updating Hevy",
+              "query_data": "Looking through your data", "sync_now": "Syncing Garmin, Oura and Hevy",
+              "push_to_devices": "Sending to your watch and Hevy"}
+
+
+def ask(conn, message: str, conversation_id: int | None = None, progress=None) -> dict:
+    from app import llm, strength
+    say = progress or (lambda text: None)
     today = clock.today()
     if conversation_id is None:
         conversation_id = conn.execute("insert into conversations (title) values (%s) returning id",
@@ -567,8 +723,12 @@ def ask(conn, message: str, conversation_id: int | None = None) -> dict:
                                 "returning created_at", (conversation_id, message)).fetchone()["created_at"]
     conn.commit()
 
-    ctx = context(conn, today)
-    system = [{"type": "text", "text": system_prompt(conn)},
+    say("Reading your data")
+    with strength.reading_sets():
+        ctx = context(conn, today)
+    # The rules and tools rarely change: cached across turns. The data block is cached across this
+    # turn's tool rounds by the request-level cache_control.
+    system = [{"type": "text", "text": system_prompt(conn), "cache_control": {"type": "ephemeral"}},
               {"type": "text", "text": "DATA (JSON, as of now):\n" + json.dumps(ctx, default=str)}]
     if summary:
         system.append({"type": "text", "text": "Earlier in this conversation (summary):\n" + summary})
@@ -580,22 +740,26 @@ def ask(conn, message: str, conversation_id: int | None = None) -> dict:
             msgs.append({"role": r["role"], "content": r["content"]})
     if msgs and msgs[0]["role"] == "assistant":
         msgs.pop(0)
-    model = llm.model()
+    model = llm.chat_model()
     client = llm.client()
     actions = []
+    say("Thinking")
     for _ in range(MAX_TOOL_ROUNDS):
-        resp = client.messages.create(model=model, max_tokens=1500, system=system, tools=TOOLS, messages=msgs)
+        resp = llm.converse(client, model=model, max_tokens=16000, system=system, tools=TOOLS, messages=msgs,
+                            cache_control={"type": "ephemeral"})
         uses = [b for b in resp.content if getattr(b, "type", "") == "tool_use"]
         if resp.stop_reason != "tool_use" or not uses:
             break
         msgs.append({"role": "assistant", "content": resp.content})
         results = []
         for u in uses:
+            say(TOOL_WORDS.get(u.name, "Working on it"))
             out = run_tool(conn, u.name, u.input, today, turn_started, conversation_id)
             actions.append({"tool": u.name, "input": u.input, "result": json.loads(json.dumps(out, default=str))})
             results.append({"type": "tool_result", "tool_use_id": u.id, "content": json.dumps(out, default=str)})
         conn.commit()
         msgs.append({"role": "user", "content": results})
+        say("Thinking")
     reply = llm.text_of(resp)
     if not reply:
         # Out of tool rounds, or a turn that ended without words: ask once more for a plain reply.
@@ -608,8 +772,8 @@ def ask(conn, message: str, conversation_id: int | None = None) -> dict:
         elif resp.stop_reason == "tool_use":
             msgs[-1] = {"role": "user", "content": list(msgs[-1]["content"]) + [nudge]}
         try:
-            final = client.messages.create(model=model, max_tokens=1500, system=system, tools=TOOLS,
-                                           tool_choice={"type": "none"}, messages=msgs)
+            final = llm.converse(client, model=model, max_tokens=16000, system=system, tools=TOOLS,
+                                 tool_choice={"type": "none"}, messages=msgs, cache_control={"type": "ephemeral"})
             reply = llm.text_of(final)
         except Exception as e:                     # never leave him with nothing
             reply = ""

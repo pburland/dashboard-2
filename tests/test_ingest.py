@@ -376,10 +376,22 @@ def test_pat_gpt_logs_notes_and_can_open_but_not_close_a_hold(conn_hold, monkeyp
     chat.ask(conn_hold, "thanks", r["conversation_id"])
     assert [m["role"] for m in calls[-1]["messages"]] == ["user", "assistant", "user"]
     assert len(chat.messages(conn_hold, r["conversation_id"])) == 4
-    # A hold can't be opened twice; there is no tool to close one.
+    # A hold can't be opened twice; ending one needs all three criteria, like the app's button.
     assert chat.run_tool(conn_hold, "start_health_hold", {"kind": "illness", "reason": "x"}, date(2026, 10, 5))["opened"] is False
-    names = {t["name"] for t in chat.TOOLS}
-    assert "start_health_hold" in names and not any("clear" in n or "end_hold" in n for n in names)
+    half = chat.run_tool(conn_hold, "end_health_hold", {"physician_clearance": True, "fever_free_48h": True,
+                                                        "rhr_near_baseline_3d": False}, date(2026, 10, 5))
+    assert half["ended"] is False and "rhr_near_baseline_3d" in half["error"]
+
+
+@needs_db
+def test_pat_gpt_reads_data_but_never_keys_or_writes(conn_now):
+    from app import chat
+    r = chat.query_data(conn_now, "select count(*) as n from races")
+    assert r["rows"][0]["n"] >= 1
+    assert "error" in chat.query_data(conn_now, "delete from races")
+    assert "error" in chat.query_data(conn_now, "select access_token from integrations")
+    assert "error" in chat.query_data(conn_now, "with x as (delete from races returning 1) select * from x")
+    assert conn_now.execute("select count(*) as n from races").fetchone()["n"] >= 1
 
 
 @needs_db

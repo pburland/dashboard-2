@@ -18,7 +18,31 @@ def client():
     key = load_settings().anthropic_api_key
     if not key:
         raise MissingConfig("ANTHROPIC_API_KEY")
-    return anthropic.Anthropic(api_key=key, timeout=90, max_retries=2)
+    # Replies stream, so a long answer never hits an HTTP timeout; this only caps a stalled call.
+    return anthropic.Anthropic(api_key=key, timeout=300, max_retries=2)
+
+
+CHAT_MODEL = "claude-opus-5-6"       # the chat: Anthropic's current Opus (smartest at this speed)
+CHAT_EFFORT = "medium"               # thinking depth for the chat; "high" is slower and deeper
+
+
+def chat_model() -> str:
+    """PatGPT's model: ANTHROPIC_CHAT_MODEL if set, else CHAT_MODEL."""
+    import os
+    return (os.environ.get("ANTHROPIC_CHAT_MODEL") or "").strip() or CHAT_MODEL
+
+
+def converse(client, **kw):
+    """One model call for the chat. Streams (no timeout on long replies), asks for
+    the server-side fallback if a safety check declines, and falls back to a plain
+    call for clients without streaming (tests)."""
+    beta = getattr(client, "beta", None)
+    if beta is None or not hasattr(beta.messages, "stream"):
+        return client.messages.create(**kw)
+    kw.setdefault("max_tokens", 16000)
+    with beta.messages.stream(betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                              output_config={"effort": CHAT_EFFORT}, **kw) as s:
+        return s.get_final_message()
 
 
 def model() -> str:

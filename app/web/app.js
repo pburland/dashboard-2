@@ -53,6 +53,16 @@ async function api(path) {
   }
 }
 
+// A GET that skips every cache (for checking on a chat reply).
+async function getFresh(path) {
+  const legacy = load(TOKEN_KEY);
+  const r = await fetch(path, {credentials: 'same-origin', cache: 'no-store', headers: legacy ? {'X-Admin-Token': legacy} : {}});
+  if (r.status === 401) throw Object.assign(new Error('unauthorized'), {auth: true});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || `Server error ${r.status}`);
+  return data;
+}
+
 async function post(path, body, timeoutMs = 90000) {
   forget();
   const legacy = load(TOKEN_KEY);
@@ -831,12 +841,24 @@ $('compose').onsubmit = async e => {
   const thinking = chatMsg('ai', 'Thinking…', 'thinking');
   try {
     const id = load(CONV_KEY);
-    const r = await post('/api/chat', {message: text, conversation_id: id ? Number(id) : null});
-    store(CONV_KEY, String(r.conversation_id));
+    const job = await post('/api/chat/start', {message: text, conversation_id: id ? Number(id) : null}, 20000);
+    store(CONV_KEY, String(job.conversation_id));
+    // The reply is written in the background; check on it until it's done (up to 10 minutes).
+    let r = null;
+    for (let i = 0; i < 400 && !r; i++) {
+      await new Promise(res => setTimeout(res, i < 10 ? 1000 : 1500));
+      let st;
+      try { st = await getFresh('/api/chat/job/' + job.job_id); }
+      catch (err) { if (err.auth || /no longer waiting/.test(err.message)) throw err; continue; }   // a dropped check: try again
+      if (st.status === 'done') r = st;
+      else if (st.status === 'error') throw new Error(st.error);
+      else thinking.textContent = `${st.progress}…`;
+    }
+    if (!r) throw new Error('Still working on it. Open the chat again in a minute to see the reply.');
     thinking.classList.remove('thinking');
     thinking.innerHTML = md(r.reply) + actsHtml(r.actions);
     wireProposals($('chatlog'));
-    if ((r.actions || []).some(a => a.tool === 'apply_change' && a.result && a.result.applied)) {
+    if ((r.actions || []).some(a => a.result && (a.result.applied || a.result.ended || a.result.saved))) {
       start();                                            // the plan changed: redraw Today now
       if (!$('plan').hidden) renderPlan();
     }

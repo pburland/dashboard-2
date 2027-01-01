@@ -779,6 +779,61 @@ def api_chat(message: str = Body(..., embed=True, max_length=4000),
         raise HTTPException(503, str(e))
 
 
+# Chat replies run in the background: the phone starts one, then checks on it every second or
+# two. No request has to stay open for a long answer (iOS drops those when the app is in the
+# background), and the reply is saved to the conversation even if the app is closed.
+_CHAT_JOBS: dict[str, dict] = {}
+_CHAT_LOCK = __import__("threading").Lock()
+CHAT_JOB_KEEP_S = 3600
+
+
+@app.post("/api/chat/start", dependencies=[Depends(require_admin)])
+def api_chat_start(message: str = Body(..., embed=True, max_length=4000),
+                   conversation_id: int | None = Body(default=None, embed=True)) -> dict:
+    import threading
+    import uuid
+    from app import chat, db
+    if not message.strip():
+        raise HTTPException(400, "empty message")
+    with db.connect() as conn:
+        if conversation_id is None:
+            conversation_id = conn.execute("insert into conversations (title) values (%s) returning id",
+                                           (message.strip()[:60],)).fetchone()["id"]
+            conn.commit()
+    job_id = uuid.uuid4().hex
+    job = {"status": "running", "progress": "Starting", "started": time.time(), "conversation_id": conversation_id}
+    with _CHAT_LOCK:
+        for k in [k for k, v in _CHAT_JOBS.items() if time.time() - v["started"] > CHAT_JOB_KEEP_S]:
+            del _CHAT_JOBS[k]
+        _CHAT_JOBS[job_id] = job
+
+    def run():
+        def progress(text):
+            job["progress"] = text
+        try:
+            with db.connect() as conn:
+                r = chat.ask(conn, message.strip(), conversation_id, progress=progress)
+            job.update(status="done", reply=r["reply"], actions=json.loads(json.dumps(r["actions"], default=str)))
+        except MissingConfig as e:
+            job.update(status="error", error=str(e))
+        except Exception as e:
+            log.exception("chat job failed")
+            job.update(status="error", error=f"Something went wrong ({type(e).__name__}). Please ask again.")
+        finally:
+            from app import screen_cache
+            screen_cache.bump()            # the chat may have changed the plan
+    threading.Thread(target=run, name="chat-job", daemon=True).start()
+    return {"job_id": job_id, "conversation_id": conversation_id}
+
+
+@app.get("/api/chat/job/{job_id}", dependencies=[Depends(require_admin)])
+def api_chat_job(job_id: str) -> dict:
+    job = _CHAT_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "That reply is no longer waiting. Open the chat again to see it.")
+    return {k: v for k, v in job.items() if k != "started"} | {"seconds": round(time.time() - job["started"])}
+
+
 @app.get("/api/chat", dependencies=[Depends(require_admin)])
 def api_conversations() -> list:
     from app import chat, db
